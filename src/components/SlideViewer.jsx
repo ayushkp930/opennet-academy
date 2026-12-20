@@ -145,7 +145,7 @@ export default function SlideViewer({
           type="button"
           onClick={() => onChangeIndex(currentIndex - 1)}
           disabled={isFirst}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/75 px-4 py-2.5 text-sm font-medium text-slate-200 hover:border-cyan-400/50 disabled:opacity-40"
+          className="hx-btn-ghost inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-medium disabled:opacity-40"
         >
           <ChevronLeft className="h-4 w-4" /> Prev
         </button>
@@ -154,7 +154,7 @@ export default function SlideViewer({
           <button
             type="button"
             onClick={onGoToQuiz}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-5 py-2.5 text-sm font-bold text-slate-950"
+            className="hx-btn-lime inline-flex items-center gap-1.5 px-5 py-2.5 text-sm"
           >
             Go to Quiz (≥80%) <ChevronRight className="h-4 w-4" />
           </button>
@@ -162,7 +162,7 @@ export default function SlideViewer({
           <button
             type="button"
             onClick={() => onChangeIndex(currentIndex + 1)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-cyan-300"
+            className="hx-btn-lime inline-flex items-center gap-1.5 px-5 py-2.5 text-sm"
           >
             Next <ChevronRight className="h-4 w-4" />
           </button>

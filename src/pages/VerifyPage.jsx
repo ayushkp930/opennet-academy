@@ -28,8 +28,8 @@ export default function VerifyPage() {
   }, [certId, state.masterCertificate]);
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
-      <div className="glass-card rounded-3xl p-6 sm:p-8 space-y-6">
+    <div className="page-shell px-4 py-10 sm:px-6 lg:px-8 xl:px-10">
+      <div className="mx-auto max-w-3xl glass-card rounded-2xl p-6 sm:p-8 space-y-6">
         <div className="text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-400/35 bg-cyan-400/10">
             <ShieldCheck className="h-6 w-6 text-cyan-300" />
@@ -59,7 +59,7 @@ export default function VerifyPage() {
           </div>
           <button
             type="submit"
-            className="rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-6 py-3 text-sm font-bold text-slate-950"
+            className="hx-btn-lime px-6 py-3 text-sm"
           >
             Verify
           </button>

@@ -63,7 +63,7 @@ export default function AccountPage() {
   }, [user]);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 space-y-6">
+    <div className="page-shell px-4 py-8 sm:px-6 lg:px-8 xl:px-10 space-y-6">
       {!cloudEnabled && (
         <div className="flex items-start gap-3 rounded-2xl border border-cyan-400/25 bg-cyan-500/6 p-4 text-xs leading-relaxed text-slate-300 sm:text-sm">
           <CloudOff className="mt-0.5 h-4.5 w-4.5 shrink-0 text-cyan-300" />
@@ -284,7 +284,7 @@ export default function AccountPage() {
               type="button"
               disabled={!mp.eligible}
               onClick={() => issueMasterCertificate(holderName)}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-5 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-40"
+              className="hx-btn-lime inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm"
             >
               {mp.eligible ? <Award className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
               {state.masterCertificate ? 'Re-issue Master Cert' : 'Generate Certificate'}

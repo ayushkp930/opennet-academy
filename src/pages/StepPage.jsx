@@ -98,7 +98,7 @@ export default function StepPage() {
   const nextUnlocked = stepNumber < TOTAL_STEPS && isStepUnlocked(state, stepNumber + 1);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 space-y-6">
+    <div className="page-shell px-4 py-7 sm:px-6 lg:px-8 xl:px-10 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link to="/learn" className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-cyan-300">
           <ArrowLeft className="h-3.5 w-3.5" /> Back to 24-Step Path

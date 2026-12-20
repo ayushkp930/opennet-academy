@@ -1,98 +1,364 @@
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { ArrowRight, Lock } from 'lucide-react';
+import {
+  Activity,
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  ClipboardCheck,
+  Lock,
+  Play,
+  Route,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import { useOpenNet } from '../context/OpenNetContext.jsx';
-import { getMasterProgress } from '../utils/progress.js';
-import { TOTAL_QUIZ_QUESTIONS, TOTAL_SLIDES, TOTAL_STEPS } from '../data/stepRegistry.js';
+import { getMasterProgress, getStepGateStatus } from '../utils/progress.js';
+import { STEP_MAP, STEP_REGISTRY, TOTAL_SLIDES, TOTAL_STEPS } from '../data/stepRegistry.js';
 import PacketFlowAnimator from '../components/PacketFlowAnimator.jsx';
 
+/**
+ * Exact Haulix Operations Dashboard Composition adapted to OpenNet Academy:
+ * - Page Header (`Operations Overview` style) + right CTAs (`View Path`, lime `#D9F269` pill `Start / Continue`)
+ * - Asymmetric 2-col split (Left 5/12: Quick Actions, Gate Priority Queue, Upcoming Steps;
+ *   Right 7/12: Live PacketFlow Telemetry Panel + 2-up Utilization Bar Chart & Readiness Area Chart)
+ */
 export default function HomePage() {
-  const { state } = useOpenNet();
+  const { state, user, cloudEnabled } = useOpenNet();
   const mp = getMasterProgress(state);
-  const startHref = mp.completedSteps > 0 ? `/step/${mp.currentStep}` : '/step/1';
-  const startLabel = mp.completedSteps > 0 ? `Continue Step ${mp.currentStep}` : 'Start Step 1';
+  const currentMeta = STEP_MAP[mp.currentStep] || STEP_REGISTRY[0];
+  const currentGates = getStepGateStatus(state, mp.currentStep);
+  const startHref = `/step/${mp.currentStep}`;
+  const startLabel = mp.completedSteps > 0 ? `Resume Step ${String(mp.currentStep).padStart(2, '0')}` : 'Start Step 01';
+
+  const totalSlidesViewed = Object.values(state.steps || {}).reduce(
+    (s, r) => s + (r.slidesVisited?.length || 0),
+    0,
+  );
+
+  // Build 7-segment Step Mastery bar data from actual user progress (clean non-zero baseline rails)
+  const barSegments = [
+    { label: 'S1–4', range: [1, 2, 3, 4] },
+    { label: 'S5–8', range: [5, 6, 7, 8] },
+    { label: 'S9–12', range: [9, 10, 11, 12] },
+    { label: 'S13–15', range: [13, 14, 15] },
+    { label: 'S16–18', range: [16, 17, 18] },
+    { label: 'S19–21', range: [19, 20, 21] },
+    { label: 'S22–24', range: [22, 23, 24] },
+  ].map((seg) => {
+    const done = seg.range.reduce((acc, n) => acc + (getStepGateStatus(state, n).gatesPassed / 3), 0);
+    const pct = Math.round((done / seg.range.length) * 100);
+    const active = seg.range.includes(mp.currentStep);
+    return { ...seg, pct, active };
+  });
+
+  // Smooth cumulative readiness curve points (100% honest to current step coverage)
+  const curveVals = barSegments.map((_, idx) => {
+    const slice = barSegments.slice(0, idx + 1);
+    const avg = slice.reduce((a, b) => a + b.pct, 0) / slice.length;
+    return Math.round(avg);
+  });
+  const areaPoints = curveVals.map((v, i) => [
+    24 + i * 48,
+    112 - Math.round((v / 100) * 84),
+  ]);
+  const linePath = areaPoints
+    .map(([x, y], i) => (i === 0 ? `M ${x} ${y}` : `L ${x} ${y}`))
+    .join(' ');
+  const areaPath = `${linePath} L ${areaPoints[areaPoints.length - 1][0]} 116 L ${areaPoints[0][0]} 116 Z`;
+
+  const todayStr = new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-12 pt-14 sm:px-6 sm:pt-20">
-      <section className="grid items-center gap-12 lg:grid-cols-12">
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-          className="lg:col-span-6 space-y-6"
-        >
-          <p className="font-mono text-xs font-medium uppercase tracking-widest text-cyan-300">
-            100% Free • Strictly Sequential • Zero Fluff
-          </p>
-
-          <h1 className="text-4xl font-extrabold tracking-tight text-[#F1F5F9] sm:text-5xl lg:leading-[1.1]">
-            Learn Computer Networking,{' '}
-            <span className="text-cyan-400">
-              One Step at a Time.
-            </span>
+    <div className="page-shell px-4 py-6 sm:px-6 lg:px-8 space-y-5">
+      {/* Page Header Row (Exact Haulix H1 + right CTA pills) */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-[#F3F4F6] sm:text-[28px]">
+            Network Command
           </h1>
-
-          <p className="max-w-lg text-base leading-relaxed text-[#E2E8F0]">
-            From your first Ethernet frame to QUIC migration, eBPF/XDP fast paths, Post-Quantum ML-KEM handshakes, and Blockchain P2P GossipSub — see every packet move across 24 locked sequential lessons and earn one hard Master Certificate.
+          <p className="mt-1 text-xs text-[#7A808A] sm:text-[13px]">
+            {todayStr} · Free 24-step sequential mastery · {user ? 'Cloud synced' : cloudEnabled ? 'Signed out' : 'Local learning mode'}
           </p>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              to={startHref}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-6 py-3 text-sm font-bold text-slate-950 shadow-[0_0_28px_-8px_rgba(34,211,238,0.7)] transition hover:brightness-110"
-            >
-              {startLabel}
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link
-              to="/learn"
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/70 px-5 py-3 text-sm font-semibold text-slate-100 hover:border-cyan-400/50"
-            >
-              View 24-Step Path
-            </Link>
-          </div>
-        </motion.div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/learn"
+            className="hx-btn-ghost inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium sm:text-[13px]"
+          >
+            <Route className="h-3.5 w-3.5 text-[#9CA3AF]" />
+            24-Step Board
+          </Link>
+          <Link
+            to="/verify"
+            className="hx-btn-ghost inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium sm:text-[13px]"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 text-[#9CA3AF]" />
+            Verify ID
+          </Link>
+          <Link
+            to={startHref}
+            className="hx-btn-lime inline-flex items-center gap-1.5 px-5 py-2 text-xs sm:text-[13px]"
+          >
+            <Play className="h-3.5 w-3.5 fill-current" />
+            {startLabel}
+          </Link>
+        </div>
+      </div>
 
-        <motion.div
-          initial={{ opacity: 0, scale: 0.98 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.45, delay: 0.08 }}
-          className="lg:col-span-6"
-        >
-          <PacketFlowAnimator presetId="quic-migration" />
-        </motion.div>
-      </section>
+      {/* Main Asymmetric Command Grid (Left 5/12, Right 7/12 — matching Haulix Overview!) */}
+      <div className="grid gap-4 lg:grid-cols-12">
+        {/* LEFT COLUMN */}
+        <div className="flex flex-col gap-4 lg:col-span-5">
+          {/* Quick Actions */}
+          <section className="hx-card rounded-2xl p-4 sm:p-5">
+            <h2 className="text-[14px] font-medium text-[#F3F4F6]">Quick Actions</h2>
+            <p className="mt-0.5 text-xs text-[#7A808A]">Jump straight into core tasks</p>
+            <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <Link
+                to={startHref}
+                className="hx-nested flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-medium text-[#E5E7EB] transition hover:bg-[#272B31]"
+              >
+                <Play className="h-3.5 w-3.5 shrink-0 text-[#D9F269]" />
+                <span className="truncate">Resume S{String(mp.currentStep).padStart(2, '0')}</span>
+              </Link>
+              <Link
+                to="/learn"
+                className="hx-nested flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-medium text-[#E5E7EB] transition hover:bg-[#272B31]"
+              >
+                <Route className="h-3.5 w-3.5 shrink-0 text-[#22D3EE]" />
+                <span className="truncate">Path Board</span>
+              </Link>
+              <Link
+                to="/account"
+                className="hx-nested flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-medium text-[#E5E7EB] transition hover:bg-[#272B31]"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#7C6CF6]" />
+                <span className="truncate">Cert Vault</span>
+              </Link>
+            </div>
+          </section>
 
-      {/* Clean Minimal Stats Row */}
-      <section className="mt-16 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {[
-          [String(TOTAL_STEPS), 'Linear Steps'],
-          [String(TOTAL_SLIDES), 'Animated Slides'],
-          [`${TOTAL_QUIZ_QUESTIONS} / 24`, 'MCQs & Challenges'],
-          ['1 Only', 'Master Certificate'],
-        ].map(([val, lbl]) => (
-          <div key={lbl} className="glass-card rounded-2xl p-5 text-center">
-            <div className="font-mono text-2xl font-extrabold text-white">{val}</div>
-            <div className="mt-1 text-xs text-slate-400">{lbl}</div>
-          </div>
-        ))}
-      </section>
+          {/* Gate Priority Queue (styled after Haulix Alert Priority Queue) */}
+          <section className="hx-card rounded-2xl p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 text-[#F59E0B]" />
+                <h2 className="text-[14px] font-medium text-[#F3F4F6]">Master Gate Queue</h2>
+                <span className="rounded-full bg-[#25282E] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#D1D5DB] tabular-nums">
+                  {3 - (mp.eligible ? 3 : [mp.slidesStepsDone === 24, mp.quizzesPassed === 24, mp.challengesPassed === 24].filter(Boolean).length)}
+                </span>
+              </div>
+              <Link to="/account" className="text-xs text-[#7A808A] hover:text-[#F3F4F6]">
+                See vault
+              </Link>
+            </div>
 
-      {/* Strict progression rule note */}
-      <section className="mt-14 glass-card flex flex-col items-start justify-between gap-4 rounded-2xl p-6 sm:flex-row sm:items-center sm:p-8">
-        <div className="flex items-start gap-3.5">
-          <Lock className="mt-0.5 h-5 w-5 shrink-0 text-cyan-400" />
-          <div>
-            <h2 className="text-base font-bold text-white">No Skipping Ahead</h2>
-            <p className="mt-1 text-sm text-slate-400">
-              Every step unlocks only after you view all slides, score ≥80% on its quiz, and solve its hands-on challenge. One verified Master Certificate awaits at Step 24.
-            </p>
+            <div className="mt-3.5 space-y-2.5">
+              <GateRow
+                title="View 100% of lesson slides"
+                meta={`${totalSlidesViewed} / ${TOTAL_SLIDES} slides viewed across 24 steps`}
+                status={mp.slidesStepsDone === TOTAL_STEPS ? 'done' : 'active'}
+                badge={`${mp.slidesStepsDone}/24`}
+                to={startHref}
+              />
+              <GateRow
+                title="Pass every step quiz (≥80%)"
+                meta="Detailed explanations shown for every question"
+                status={mp.quizzesPassed === TOTAL_STEPS ? 'done' : 'warn'}
+                badge={`${mp.quizzesPassed}/24`}
+                to={`${startHref}?tab=quiz`}
+              />
+              <GateRow
+                title="Verify all 24 hands-on challenges"
+                meta="CIDR, VLAN, Wireshark, eBPF, RPKI & P2P labs"
+                status={mp.challengesPassed === TOTAL_STEPS ? 'done' : 'crit'}
+                badge={`${mp.challengesPassed}/24`}
+                to={`${startHref}?tab=challenge`}
+              />
+            </div>
+          </section>
+
+          {/* Sequential Queue (styled after Haulix Recent Activity) */}
+          <section className="hx-card rounded-2xl p-4 sm:p-5 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[14px] font-medium text-[#F3F4F6]">Sequential Queue</h2>
+              <Link to="/learn" className="text-xs text-[#7A808A] hover:text-[#F3F4F6]">
+                See all 24
+              </Link>
+            </div>
+
+            <div className="mt-3 space-y-2">
+              {[mp.currentStep, mp.currentStep + 1, mp.currentStep + 2]
+                .filter((n) => n <= TOTAL_STEPS)
+                .map((n, idx) => {
+                  const meta = STEP_MAP[n];
+                  const isCurr = idx === 0;
+                  return (
+                    <div
+                      key={n}
+                      className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${
+                        isCurr
+                          ? 'border-[#D9F269]/25 bg-[#1F2227]'
+                          : 'border-white/[0.05] bg-[#141619]'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-[11px] font-bold ${
+                            isCurr
+                              ? 'bg-[#D9F269] text-[#0D0E10]'
+                              : 'bg-[#24282E] text-[#7A808A]'
+                          }`}
+                        >
+                          {String(n).padStart(2, '0')}
+                        </span>
+                        <div className="min-w-0">
+                          <div className={`truncate text-xs font-medium ${isCurr ? 'text-[#F3F4F6]' : 'text-[#9CA3AF]'}`}>
+                            {meta.title}
+                          </div>
+                          <div className="text-[11px] text-[#7A808A]">
+                            {isCurr ? `${currentGates.gatesPassed}/3 gates cleared` : `Unlocks after Step ${n - 1}`}
+                          </div>
+                        </div>
+                      </div>
+                      {isCurr ? (
+                        <Link to={`/step/${n}`} className="shrink-0 font-mono text-[11px] font-semibold text-[#D9F269] hover:underline">
+                          Open
+                        </Link>
+                      ) : (
+                        <Lock className="h-3.5 w-3.5 shrink-0 text-[#6E737D]" />
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          </section>
+        </div>
+
+        {/* RIGHT COLUMN */}
+        <div className="flex flex-col gap-4 lg:col-span-7 min-w-0">
+          {/* Live PacketFlow Telemetry Panel */}
+          <PacketFlowAnimator presetId={currentMeta.preset || 'quic-migration'} />
+
+          {/* 2-Up Haulix Charts Row: Bar Chart (Cyan) + Smooth Area Chart (Violet) */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {/* Step Mastery Trend Bar Chart */}
+            <section className="hx-card rounded-2xl p-4 sm:p-5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-[14px] font-medium text-[#F3F4F6]">Step Mastery Distribution</h2>
+                  <p className="mt-0.5 text-xs text-[#7A808A]">Completion % across curriculum blocks</p>
+                </div>
+                <Activity className="h-4 w-4 shrink-0 text-[#22D3EE]" />
+              </div>
+
+              <div className="mt-5 flex h-28 items-end justify-between gap-2">
+                {barSegments.map((b) => (
+                  <div key={b.label} className="flex flex-1 flex-col items-center gap-2">
+                    <div className="relative flex h-20 w-full items-end justify-center rounded-t-full bg-[#111316]">
+                      <div
+                        className="w-full rounded-t-full transition-all duration-300"
+                        style={{
+                          height: `${Math.max(12, b.pct)}%`,
+                          backgroundColor: b.active ? '#22D3EE' : b.pct > 0 ? '#1E3A44' : '#1E2228',
+                          boxShadow: b.active ? '0 0 14px -2px rgba(34, 211, 238, 0.55)' : undefined,
+                        }}
+                      />
+                    </div>
+                    <span className="font-mono text-[9.5px] text-[#7A808A] whitespace-nowrap">{b.label}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-[11px] text-[#7A808A]">
+                <span>Current block highlighted</span>
+                <span className="font-mono font-semibold text-[#22D3EE] tabular-nums">
+                  {mp.percent}% total
+                </span>
+              </div>
+            </section>
+
+            {/* Cumulative Readiness Area Chart (Electric Indigo/Violet) */}
+            <section className="hx-card rounded-2xl p-4 sm:p-5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-[14px] font-medium text-[#F3F4F6]">Certification Readiness</h2>
+                  <p className="mt-0.5 text-xs text-[#7A808A]">Single Master Certificate progression</p>
+                </div>
+                <Sparkles className="h-4 w-4 shrink-0 text-[#7C6CF6]" />
+              </div>
+
+              <div className="mt-4 h-28 w-full">
+                <svg viewBox="0 0 340 124" className="h-full w-full" preserveAspectRatio="none" aria-label="Readiness progression chart">
+                  <defs>
+                    <linearGradient id="hx-area-grad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#7C6CF6" stopOpacity="0.45" />
+                      <stop offset="100%" stopColor="#7C6CF6" stopOpacity="0.02" />
+                    </linearGradient>
+                  </defs>
+                  {[28, 56, 84, 112].map((y) => (
+                    <line key={y} x1="16" y1={y} x2="324" y2={y} stroke="rgba(255,255,255,0.05)" strokeDasharray="3 4" />
+                  ))}
+                  <path d={areaPath} fill="url(#hx-area-grad)" />
+                  <path d={linePath} fill="none" stroke="#7C6CF6" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                  {areaPoints.map(([cx, cy], i) => (
+                    <circle
+                      key={i}
+                      cx={cx}
+                      cy={cy}
+                      r={barSegments[i].active ? 4 : 2.5}
+                      fill={barSegments[i].active ? '#D9F269' : '#7C6CF6'}
+                    />
+                  ))}
+                </svg>
+              </div>
+
+              <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-[11px] text-[#7A808A]">
+                <span>Target: 24/24 + ≥80% avg</span>
+                <Link to="/account" className="inline-flex items-center gap-1 font-medium text-[#D9F269] hover:underline">
+                  Vault <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+            </section>
           </div>
         </div>
-        <Link to="/learn" className="shrink-0 font-mono text-xs font-semibold text-cyan-300 hover:text-cyan-200">
-          Open Path →
-        </Link>
-      </section>
+      </div>
     </div>
+  );
+}
+
+function GateRow({ title, meta, status, badge, to }) {
+  const pillStyle =
+    status === 'done'
+      ? 'bg-[#22C55E]/15 text-[#4ADE80] border-[#22C55E]/30'
+      : status === 'crit'
+        ? 'bg-[#EF4444]/14 text-[#F87171] border-[#EF4444]/30'
+        : status === 'warn'
+          ? 'bg-[#F59E0B]/14 text-[#FBBF24] border-[#F59E0B]/30'
+          : 'bg-[#22D3EE]/14 text-[#22D3EE] border-[#22D3EE]/30';
+
+  const Icon = status === 'done' ? CheckCircle2 : ClipboardCheck;
+
+  return (
+    <Link
+      to={to}
+      className="hx-nested flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 transition hover:bg-[#272B31]"
+    >
+      <div className="flex min-w-0 items-center gap-2.5">
+        <Icon className={`h-4 w-4 shrink-0 ${status === 'done' ? 'text-[#4ADE80]' : status === 'crit' ? 'text-[#F87171]' : status === 'warn' ? 'text-[#FBBF24]' : 'text-[#22D3EE]'}`} />
+        <div className="min-w-0">
+          <div className="truncate text-xs font-medium text-[#F3F4F6]">{title}</div>
+          <div className="truncate text-[11px] text-[#7A808A]">{meta}</div>
+        </div>
+      </div>
+      <span className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums ${pillStyle}`}>
+        {badge}
+      </span>
+    </Link>
   );
 }

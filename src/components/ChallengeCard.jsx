@@ -120,7 +120,7 @@ export default function ChallengeCard({ stepNumber, challenge, passed = false, b
 
           <button
             type="submit"
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-5 py-2.5 text-sm font-bold text-slate-950"
+            className="hx-btn-lime inline-flex items-center gap-2 px-5 py-2.5 text-sm"
           >
             <PlayCircle className="h-4 w-4" /> Verify Solution
           </button>

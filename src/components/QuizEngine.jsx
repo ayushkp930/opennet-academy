@@ -126,7 +126,7 @@ export default function QuizEngine({ stepNumber, questions = [], bestScore = 0, 
             type="button"
             disabled={answered === 0}
             onClick={handleFinish}
-            className="rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-6 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-40"
+            className="hx-btn-lime px-6 py-2.5 text-sm"
           >
             Submit Quiz Score
           </button>
