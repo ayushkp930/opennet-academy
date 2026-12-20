@@ -1,0 +1,302 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  clearLocalDrafts,
+  DEFAULT_STATE,
+  loadLocalState,
+  saveLocalState,
+} from '../utils/storage.js';
+import { getMasterProgress, isStepComplete, QUIZ_PASS_THRESHOLD } from '../utils/progress.js';
+import { createMasterCertificateRecord } from '../utils/certificateService.js';
+import {
+  getCurrentUser,
+  isSupabaseConfigured,
+  onAuthStateChange,
+  signOutAllDevices as authSignOutAll,
+  signOutLocal as authSignOutLocal,
+} from '../services/authService.js';
+import {
+  fetchCloudProgress,
+  persistMasterCertificate,
+  pushStepProgress,
+} from '../services/syncService.js';
+import { STEP_MAP } from '../data/stepRegistry.js';
+
+const OpenNetContext = createContext(null);
+
+export function OpenNetProvider({ children }) {
+  const [state, setState] = useState(() => loadLocalState());
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(isSupabaseConfigured());
+  const [syncStatus, setSyncStatus] = useState(isSupabaseConfigured() ? 'signed_out' : 'local');
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  const cloudEnabled = isSupabaseConfigured();
+
+  useEffect(() => {
+    saveLocalState(state);
+  }, [state]);
+
+  const showToast = useCallback((message, tone = 'info') => {
+    setToast({ id: Date.now(), message, tone });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = setTimeout(() => setToast(null), 3400);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Hydrate Supabase session (PKCE auto-exchange via SDK)
+  useEffect(() => {
+    if (!cloudEnabled) {
+      setAuthLoading(false);
+      setSyncStatus('local');
+      return undefined;
+    }
+    let mounted = true;
+    getCurrentUser().then((u) => {
+      if (!mounted) return;
+      setUser(u);
+      setAuthLoading(false);
+      if (u) setSyncStatus('syncing');
+    });
+    const { data } = onAuthStateChange((event, session) => {
+      if (!mounted) return;
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
+      setUser(session?.user || null);
+      if (!session?.user) setSyncStatus('signed_out');
+    });
+    return () => {
+      mounted = false;
+      data?.subscription?.unsubscribe?.();
+    };
+  }, [cloudEnabled]);
+
+  useEffect(() => {
+    if (!cloudEnabled || !user?.id) return undefined;
+    let active = true;
+    setSyncStatus('syncing');
+    fetchCloudProgress(user.id).then((cloud) => {
+      if (!active) return;
+      if (cloud) {
+        setState((prev) => ({
+          ...prev,
+          learnerName: prev.learnerName || user.email?.split('@')[0] || '',
+          steps: { ...prev.steps, ...cloud.steps },
+          masterCertificate: cloud.certificate || prev.masterCertificate,
+        }));
+        setLastSyncedAt(cloud.syncedAt);
+        setSyncStatus('synced');
+      } else {
+        setSyncStatus('error');
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [cloudEnabled, user?.id, user?.email]);
+
+  const emptyStep = () => ({
+    slidesVisited: [],
+    slidesDone: false,
+    bestQuizScore: 0,
+    quizAttempts: 0,
+    challengePassed: false,
+    challengeScore: 0,
+    completedAt: null,
+  });
+
+  const markSlideVisited = useCallback(
+    (stepNumber, slideId) => {
+      const totalSlides = STEP_MAP[stepNumber]?.slideCount || 5;
+      setState((prev) => {
+        const cur = prev.steps[stepNumber] || emptyStep();
+        if (cur.slidesVisited.includes(slideId)) return prev;
+        const visited = [...cur.slidesVisited, slideId];
+        const nextRec = {
+          ...cur,
+          slidesVisited: visited,
+          slidesDone: cur.slidesDone || visited.length >= totalSlides,
+        };
+        const tempState = { ...prev, steps: { ...prev.steps, [stepNumber]: nextRec } };
+        if (isStepComplete(tempState, stepNumber) && !nextRec.completedAt) {
+          nextRec.completedAt = new Date().toISOString();
+        }
+        if (user?.id) pushStepProgress(user.id, stepNumber, nextRec).catch(() => {});
+        return { ...prev, steps: { ...prev.steps, [stepNumber]: nextRec } };
+      });
+    },
+    [user?.id],
+  );
+
+  const recordQuizAttempt = useCallback(
+    (stepNumber, scorePct) => {
+      const passed = scorePct >= QUIZ_PASS_THRESHOLD;
+      setState((prev) => {
+        const cur = prev.steps[stepNumber] || emptyStep();
+        const nextBest = Math.max(cur.bestQuizScore || 0, scorePct);
+        const nextRec = {
+          ...cur,
+          bestQuizScore: nextBest,
+          quizAttempts: (cur.quizAttempts || 0) + 1,
+        };
+        const tempState = { ...prev, steps: { ...prev.steps, [stepNumber]: nextRec } };
+        if (isStepComplete(tempState, stepNumber) && !nextRec.completedAt) {
+          nextRec.completedAt = new Date().toISOString();
+        }
+        if (user?.id) pushStepProgress(user.id, stepNumber, nextRec).catch(() => {});
+        return { ...prev, steps: { ...prev.steps, [stepNumber]: nextRec } };
+      });
+      if (passed) showToast(`Step ${stepNumber} quiz passed (${scorePct}%)!`, 'success');
+      else showToast(`Scored ${scorePct}%. Minimum ${QUIZ_PASS_THRESHOLD}% required to pass.`, 'warning');
+    },
+    [user?.id, showToast],
+  );
+
+  const recordChallengePass = useCallback(
+    (stepNumber, scorePct) => {
+      setState((prev) => {
+        const cur = prev.steps[stepNumber] || emptyStep();
+        const nextRec = {
+          ...cur,
+          challengePassed: true,
+          challengeScore: Math.max(cur.challengeScore || 0, scorePct),
+        };
+        const tempState = { ...prev, steps: { ...prev.steps, [stepNumber]: nextRec } };
+        if (isStepComplete(tempState, stepNumber) && !nextRec.completedAt) {
+          nextRec.completedAt = new Date().toISOString();
+        }
+        if (user?.id) pushStepProgress(user.id, stepNumber, nextRec).catch(() => {});
+        return { ...prev, steps: { ...prev.steps, [stepNumber]: nextRec } };
+      });
+      showToast(`Step ${stepNumber} challenge verified (${scorePct}%)!`, 'success');
+    },
+    [user?.id, showToast],
+  );
+
+  const setLearnerName = useCallback((name) => {
+    setState((prev) => ({ ...prev, learnerName: name }));
+  }, []);
+
+  const issueMasterCertificate = useCallback(
+    async (holderNameInput) => {
+      const mp = getMasterProgress(state);
+      if (!mp.eligible) {
+        showToast('Complete all 24/24 steps, quizzes (≥80%), and challenges first.', 'warning');
+        return null;
+      }
+      const name = String(holderNameInput || state.learnerName || '').trim();
+      if (name.length < 2) {
+        showToast('Enter your full name (at least 2 characters).', 'warning');
+        return null;
+      }
+      const source = cloudEnabled && user?.id ? 'cloud' : 'local';
+      const cert = await createMasterCertificateRecord({
+        holderName: name,
+        overallScore: mp.overallScore,
+        stepsCompleted: mp.completedSteps,
+        verificationSource: source,
+      });
+
+      if (source === 'cloud') {
+        const { data, error } = await persistMasterCertificate(user.id, cert);
+        if (error) {
+          showToast(`Could not store certificate in Supabase: ${error.message}`, 'warning');
+          return null;
+        }
+        const saved = { ...cert, id: data.id, issuedAt: data.issued_at, verificationSource: 'cloud' };
+        setState((prev) => ({ ...prev, learnerName: name, masterCertificate: saved }));
+        showToast(`Master Certificate verified & issued: ${saved.id}`, 'success');
+        return saved;
+      }
+
+      setState((prev) => ({ ...prev, learnerName: name, masterCertificate: cert }));
+      showToast('Local preview certificate generated (connect Supabase for cross-device verification).', 'warning');
+      return cert;
+    },
+    [state, cloudEnabled, user?.id, showToast],
+  );
+
+  const signOutLocal = useCallback(async () => {
+    await authSignOutLocal();
+    clearLocalDrafts();
+    setUser(null);
+    setPasswordRecovery(false);
+    setState(structuredClone(DEFAULT_STATE));
+    setSyncStatus(cloudEnabled ? 'signed_out' : 'local');
+    showToast('Signed out on this device and cleared local drafts.', 'info');
+  }, [cloudEnabled, showToast]);
+
+  const signOutAll = useCallback(async () => {
+    const { error } = await authSignOutAll();
+    clearLocalDrafts();
+    setUser(null);
+    setPasswordRecovery(false);
+    setState(structuredClone(DEFAULT_STATE));
+    setSyncStatus(cloudEnabled ? 'signed_out' : 'local');
+    if (error) showToast(`Global sign-out warning: ${error.message}`, 'warning');
+    else showToast('Signed out of all devices and cleared local drafts.', 'success');
+  }, [cloudEnabled, showToast]);
+
+  const clearDrafts = useCallback(() => {
+    clearLocalDrafts();
+    setState(structuredClone(DEFAULT_STATE));
+    showToast('Local progress cleared.', 'info');
+  }, [showToast]);
+
+  const value = useMemo(
+    () => ({
+      state,
+      user,
+      authLoading,
+      cloudEnabled,
+      syncStatus,
+      lastSyncedAt,
+      passwordRecovery,
+      setPasswordRecovery,
+      drawerOpen,
+      setDrawerOpen,
+      toast,
+      showToast,
+      markSlideVisited,
+      recordQuizAttempt,
+      recordChallengePass,
+      setLearnerName,
+      issueMasterCertificate,
+      signOutLocal,
+      signOutAll,
+      clearDrafts,
+    }),
+    [
+      state,
+      user,
+      authLoading,
+      cloudEnabled,
+      syncStatus,
+      lastSyncedAt,
+      passwordRecovery,
+      drawerOpen,
+      toast,
+      showToast,
+      markSlideVisited,
+      recordQuizAttempt,
+      recordChallengePass,
+      setLearnerName,
+      issueMasterCertificate,
+      signOutLocal,
+      signOutAll,
+      clearDrafts,
+    ],
+  );
+
+  return <OpenNetContext.Provider value={value}>{children}</OpenNetContext.Provider>;
+}
+
+export function useOpenNet() {
+  const ctx = useContext(OpenNetContext);
+  if (!ctx) throw new Error('useOpenNet must be used inside OpenNetProvider');
+  return ctx;
+}

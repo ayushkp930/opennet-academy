@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Production build (GitHub Actions builds this)
+dist/
+
+# Local environment variables (NEVER commit secrets)
+.env
+.env.local
+.env.*.local
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
