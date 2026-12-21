@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { HashRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import { useOpenNet } from './context/OpenNetContext.jsx';
@@ -8,10 +8,20 @@ import Footer from './components/Footer.jsx';
 import CheatSheetDrawer from './components/CheatSheetDrawer.jsx';
 
 const HomePage = lazy(() => import('./pages/HomePage.jsx'));
+const LoginPage = lazy(() => import('./pages/LoginPage.jsx'));
 const LearnPage = lazy(() => import('./pages/LearnPage.jsx'));
 const StepPage = lazy(() => import('./pages/StepPage.jsx'));
 const VerifyPage = lazy(() => import('./pages/VerifyPage.jsx'));
 const AccountPage = lazy(() => import('./pages/AccountPage.jsx'));
+
+function HomeGate() {
+  const { state, user, authLoading } = useOpenNet();
+  if (authLoading) return <Loader />;
+  if (!user && !state.guestMode) {
+    return <Navigate to="/login" replace />;
+  }
+  return <HomePage />;
+}
 
 function QueryVerifyRedirect() {
   const navigate = useNavigate();
@@ -66,30 +76,40 @@ function Toast() {
   );
 }
 
+function AppShell() {
+  const location = useLocation();
+  const isLoginRoute = location.pathname === '/login';
+
+  return (
+    <div className="relative flex min-h-screen w-full flex-col bg-[#0D0E10]">
+      <QueryVerifyRedirect />
+      {!isLoginRoute && <Navbar />}
+      <main className={`relative z-10 flex-1 w-full ${isLoginRoute ? '' : 'md:pl-[60px]'}`}>
+        <Suspense fallback={<Loader />}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/" element={<HomeGate />} />
+            <Route path="/learn" element={<LearnPage />} />
+            <Route path="/lab" element={<Navigate to="/learn?tab=lab" replace />} />
+            <Route path="/step/:num" element={<StepPage />} />
+            <Route path="/verify" element={<VerifyPage />} />
+            <Route path="/verify/:certId" element={<VerifyPage />} />
+            <Route path="/account" element={<AccountPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </main>
+      {!isLoginRoute && <Footer />}
+      {!isLoginRoute && <CheatSheetDrawer />}
+      <Toast />
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <HashRouter>
-      <div className="relative flex min-h-screen w-full flex-col bg-[#0D0E10]">
-        <QueryVerifyRedirect />
-        <Navbar />
-        <main className="relative z-10 flex-1 w-full md:pl-[60px]">
-          <Suspense fallback={<Loader />}>
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/learn" element={<LearnPage />} />
-              <Route path="/lab" element={<Navigate to="/learn?tab=lab" replace />} />
-              <Route path="/step/:num" element={<StepPage />} />
-              <Route path="/verify" element={<VerifyPage />} />
-              <Route path="/verify/:certId" element={<VerifyPage />} />
-              <Route path="/account" element={<AccountPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </Suspense>
-        </main>
-        <Footer />
-        <CheatSheetDrawer />
-        <Toast />
-      </div>
+      <AppShell />
     </HashRouter>
   );
 }

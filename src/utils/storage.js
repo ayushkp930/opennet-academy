@@ -7,6 +7,13 @@ const DRAFT_KEY = 'opennet_academy_progress_v1';
 export const DEFAULT_STATE = {
   version: 1,
   learnerName: '',
+  guestMode: false,
+  streak: {
+    current: 0,
+    longest: 0,
+    lastActiveDate: null,
+    activeDates: [],
+  },
   steps: {
     // [stepNumber]: { slidesVisited: [], slidesDone: false, bestQuizScore: 0, quizAttempts: 0, challengePassed: false, challengeScore: 0, completedAt: null }
   },
@@ -18,10 +25,16 @@ export function loadLocalState() {
     const raw = window.localStorage.getItem(DRAFT_KEY);
     if (!raw) return structuredClone(DEFAULT_STATE);
     const parsed = JSON.parse(raw);
+    const steps = parsed.steps && typeof parsed.steps === 'object' ? parsed.steps : {};
+    const hasProgress = Object.keys(steps).length > 0;
     return {
       ...DEFAULT_STATE,
       ...parsed,
-      steps: parsed.steps && typeof parsed.steps === 'object' ? parsed.steps : {},
+      guestMode: typeof parsed.guestMode === 'boolean' ? parsed.guestMode : hasProgress,
+      streak: parsed.streak && typeof parsed.streak === 'object'
+        ? { ...DEFAULT_STATE.streak, ...parsed.streak }
+        : { ...DEFAULT_STATE.streak },
+      steps,
     };
   } catch {
     return structuredClone(DEFAULT_STATE);

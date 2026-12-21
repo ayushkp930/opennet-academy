@@ -7,12 +7,14 @@ import {
 } from '../utils/storage.js';
 import { getMasterProgress, isStepComplete, QUIZ_PASS_THRESHOLD } from '../utils/progress.js';
 import { createMasterCertificateRecord } from '../utils/certificateService.js';
+import { recordDailyActivity } from '../utils/streak.js';
 import {
   getCurrentUser,
   isSupabaseConfigured,
   onAuthStateChange,
   signOutAllDevices as authSignOutAll,
   signOutLocal as authSignOutLocal,
+  updateProfileName,
 } from '../services/authService.js';
 import {
   fetchCloudProgress,
@@ -82,9 +84,10 @@ export function OpenNetProvider({ children }) {
     fetchCloudProgress(user.id).then((cloud) => {
       if (!active) return;
       if (cloud) {
+        const metaName = String(user.user_metadata?.full_name || '').trim();
         setState((prev) => ({
           ...prev,
-          learnerName: prev.learnerName || user.email?.split('@')[0] || '',
+          learnerName: prev.learnerName || metaName || '',
           steps: { ...prev.steps, ...cloud.steps },
           masterCertificate: cloud.certificate || prev.masterCertificate,
         }));
@@ -97,7 +100,7 @@ export function OpenNetProvider({ children }) {
     return () => {
       active = false;
     };
-  }, [cloudEnabled, user?.id, user?.email]);
+  }, [cloudEnabled, user?.id, user?.user_metadata?.full_name]);
 
   const emptyStep = () => ({
     slidesVisited: [],
@@ -126,7 +129,11 @@ export function OpenNetProvider({ children }) {
           nextRec.completedAt = new Date().toISOString();
         }
         if (user?.id) pushStepProgress(user.id, stepNumber, nextRec).catch(() => {});
-        return { ...prev, steps: { ...prev.steps, [stepNumber]: nextRec } };
+        return {
+          ...prev,
+          streak: recordDailyActivity(prev.streak),
+          steps: { ...prev.steps, [stepNumber]: nextRec },
+        };
       });
     },
     [user?.id],
@@ -148,7 +155,11 @@ export function OpenNetProvider({ children }) {
           nextRec.completedAt = new Date().toISOString();
         }
         if (user?.id) pushStepProgress(user.id, stepNumber, nextRec).catch(() => {});
-        return { ...prev, steps: { ...prev.steps, [stepNumber]: nextRec } };
+        return {
+          ...prev,
+          streak: recordDailyActivity(prev.streak),
+          steps: { ...prev.steps, [stepNumber]: nextRec },
+        };
       });
       if (passed) showToast(`Step ${stepNumber} quiz passed (${scorePct}%)!`, 'success');
       else showToast(`Scored ${scorePct}%. Minimum ${QUIZ_PASS_THRESHOLD}% required to pass.`, 'warning');
@@ -170,7 +181,11 @@ export function OpenNetProvider({ children }) {
           nextRec.completedAt = new Date().toISOString();
         }
         if (user?.id) pushStepProgress(user.id, stepNumber, nextRec).catch(() => {});
-        return { ...prev, steps: { ...prev.steps, [stepNumber]: nextRec } };
+        return {
+          ...prev,
+          streak: recordDailyActivity(prev.streak),
+          steps: { ...prev.steps, [stepNumber]: nextRec },
+        };
       });
       showToast(`Step ${stepNumber} challenge verified (${scorePct}%)!`, 'success');
     },
@@ -180,6 +195,32 @@ export function OpenNetProvider({ children }) {
   const setLearnerName = useCallback((name) => {
     setState((prev) => ({ ...prev, learnerName: name }));
   }, []);
+
+  const saveProfileName = useCallback(
+    async (rawName) => {
+      const clean = String(rawName || '').trim();
+      if (clean.length < 2) {
+        showToast('Enter your full name (at least 2 characters).', 'warning');
+        return false;
+      }
+      setState((prev) => ({ ...prev, learnerName: clean }));
+      if (cloudEnabled && user?.id) {
+        const { error } = await updateProfileName(clean);
+        if (error) {
+          showToast(`Saved locally, cloud name warning: ${error.message}`, 'warning');
+          return false;
+        }
+      }
+      showToast(`Display & certificate name saved: ${clean}`, 'success');
+      return true;
+    },
+    [cloudEnabled, user?.id, showToast],
+  );
+
+  const enterGuestMode = useCallback(() => {
+    setState((prev) => ({ ...prev, guestMode: true }));
+    showToast('Continuing as Guest — progress saves in this browser.', 'info');
+  }, [showToast]);
 
   const issueMasterCertificate = useCallback(
     async (holderNameInput) => {
@@ -265,6 +306,8 @@ export function OpenNetProvider({ children }) {
       recordQuizAttempt,
       recordChallengePass,
       setLearnerName,
+      saveProfileName,
+      enterGuestMode,
       issueMasterCertificate,
       signOutLocal,
       signOutAll,
@@ -285,6 +328,8 @@ export function OpenNetProvider({ children }) {
       recordQuizAttempt,
       recordChallengePass,
       setLearnerName,
+      saveProfileName,
+      enterGuestMode,
       issueMasterCertificate,
       signOutLocal,
       signOutAll,

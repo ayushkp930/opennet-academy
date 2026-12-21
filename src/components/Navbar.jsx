@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Flame,
   HelpCircle,
   LayoutGrid,
   Menu,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useOpenNet } from '../context/OpenNetContext.jsx';
 import { getMasterProgress } from '../utils/progress.js';
+import { getEffectiveStreak } from '../utils/streak.js';
 import { TOTAL_SLIDES, TOTAL_STEPS } from '../data/stepRegistry.js';
 
 /**
@@ -40,6 +42,7 @@ export default function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
   const mp = getMasterProgress(state);
+  const streak = getEffectiveStreak(state.streak, new Date(), 7);
 
   const totalSlidesViewed = Object.values(state.steps || {}).reduce(
     (s, r) => s + (r.slidesVisited?.length || 0),
@@ -56,7 +59,17 @@ export default function Navbar() {
     return 'Overview';
   })();
 
-  const initials = (state.learnerName || user?.email || 'OA')
+  const displayLabel = state.learnerName?.trim()
+    ? state.learnerName.trim()
+    : user
+      ? user.email?.split('@')[0]
+      : state.guestMode
+        ? 'Guest'
+        : cloudEnabled
+          ? 'Sign in'
+          : 'Local Mode';
+
+  const initials = (state.learnerName || user?.email || (state.guestMode ? 'GU' : 'OA'))
     .trim()
     .slice(0, 2)
     .toUpperCase();
@@ -186,11 +199,14 @@ export default function Navbar() {
             </div>
 
             <div className="hidden items-center gap-2 lg:flex">
-              <KpiPill icon={Activity} label="Active Steps" value={`${mp.completedSteps}/${TOTAL_STEPS}`} tone="emerald" />
-              <KpiPill icon={BookOpen} label="Slides" value={`${totalSlidesViewed}/${TOTAL_SLIDES}`} />
-              <KpiPill icon={CheckCircle2} label="Quizzes ≥80%" value={`${mp.quizzesPassed}/${TOTAL_STEPS}`} />
-              <KpiPill icon={ShieldCheck} label="Labs" value={`${mp.challengesPassed}/${TOTAL_STEPS}`} />
-              <KpiPill label="Avg Score" value={`${mp.overallScore}%`} tone={mp.overallScore >= 80 ? 'lime' : 'slate'} />
+              <KpiPill icon={Flame} label="Streak" value={`${streak.current}d`} tone={streak.activeToday ? 'amber' : 'slate'} />
+              <KpiPill icon={Activity} label="Steps" value={`${mp.completedSteps}/${TOTAL_STEPS}`} tone="emerald" />
+              <div className="hidden items-center gap-2 xl:flex">
+                <KpiPill icon={BookOpen} label="Slides" value={`${totalSlidesViewed}/${TOTAL_SLIDES}`} />
+                <KpiPill icon={CheckCircle2} label="Quizzes ≥80%" value={`${mp.quizzesPassed}/${TOTAL_STEPS}`} />
+                <KpiPill icon={ShieldCheck} label="Labs" value={`${mp.challengesPassed}/${TOTAL_STEPS}`} />
+              </div>
+              <KpiPill label="Avg" value={`${mp.overallScore}%`} tone={mp.overallScore >= 80 ? 'lime' : 'slate'} />
             </div>
           </div>
 
@@ -206,19 +222,19 @@ export default function Navbar() {
             </button>
 
             <Link
-              to="/account"
+              to={!user && cloudEnabled && !state.guestMode ? '/login' : '/account'}
               className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#17191C] py-1 pl-1 pr-3 transition hover:border-white/20"
             >
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#24282E] font-mono text-[10px] font-bold text-[#D9F269]">
                 {initials}
               </span>
-              <span className="hidden text-xs font-medium text-[#F3F4F6] sm:inline">
-                {user ? user.email?.split('@')[0] : cloudEnabled ? 'Sign in' : 'Local Mode'}
+              <span className="hidden max-w-[110px] truncate text-xs font-medium text-[#F3F4F6] sm:inline">
+                {displayLabel}
               </span>
               <span
                 aria-hidden="true"
                 className={`h-1.5 w-1.5 rounded-full ${
-                  user ? 'bg-[#22C55E]' : cloudEnabled ? 'bg-[#7A808A]' : 'bg-[#F59E0B]'
+                  user ? 'bg-[#22C55E]' : state.guestMode ? 'bg-[#22D3EE]' : cloudEnabled ? 'bg-[#7A808A]' : 'bg-[#F59E0B]'
                 }`}
               />
             </Link>
@@ -278,11 +294,13 @@ function KpiPill({ icon: Icon, label, value, tone = 'slate' }) {
       ? 'text-[#4ADE80]'
       : tone === 'lime'
         ? 'text-[#D9F269]'
-        : 'text-[#F3F4F6]';
+        : tone === 'amber'
+          ? 'text-[#FBBF24]'
+          : 'text-[#F3F4F6]';
 
   return (
     <div className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-[#17191C] px-3 py-1.5 text-[11.5px] whitespace-nowrap">
-      {Icon && <Icon className="h-3 w-3 text-[#7A808A]" />}
+      {Icon && <Icon className={`h-3 w-3 ${tone === 'amber' ? 'text-[#F59E0B]' : 'text-[#7A808A]'}`} />}
       <span className="text-[#8B919C]">{label}</span>
       <span className={`font-semibold tabular-nums ${valueColor}`}>{value}</span>
     </div>

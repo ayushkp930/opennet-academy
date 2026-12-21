@@ -5,24 +5,33 @@ import {
   CheckCircle2,
   Cloud,
   CloudOff,
+  Eye,
+  EyeOff,
   Fingerprint,
+  Flame,
   Github,
   KeyRound,
   Lock,
+  LogIn,
   LogOut,
   Mail,
+  Save,
   Shield,
   ShieldAlert,
   Trash2,
+  UserRound,
 } from 'lucide-react';
 import { useOpenNet } from '../context/OpenNetContext.jsx';
 import { getMasterProgress } from '../utils/progress.js';
+import { getEffectiveStreak } from '../utils/streak.js';
 import { TOTAL_STEPS } from '../data/stepRegistry.js';
 import {
   listMfaFactors,
   sendPasswordReset,
   signInWithGitHub,
   signInWithMagicLink,
+  signInWithPassword,
+  signUpWithPassword,
   updatePassword,
 } from '../services/authService.js';
 import ProgressRing from '../components/ProgressRing.jsx';
@@ -38,6 +47,7 @@ export default function AccountPage() {
     passwordRecovery,
     setPasswordRecovery,
     setLearnerName,
+    saveProfileName,
     issueMasterCertificate,
     signOutLocal,
     signOutAll,
@@ -45,23 +55,98 @@ export default function AccountPage() {
     showToast,
   } = useOpenNet();
 
+  const [authTab, setAuthTab] = useState('signin'); // 'signin' | 'signup' | 'magic'
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [signupName, setSignupName] = useState('');
   const [newPass, setNewPass] = useState('');
+  const [confirmPass, setConfirmPass] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [showNewPass, setShowNewPass] = useState(false);
   const [holderName, setHolderName] = useState(state.learnerName || '');
   const [busy, setBusy] = useState(false);
+  const [savingName, setSavingName] = useState(false);
+  const [savingPass, setSavingPass] = useState(false);
   const [mfaCount, setMfaCount] = useState(0);
   const [confirmClear, setConfirmClear] = useState(false);
 
   const mp = useMemo(() => getMasterProgress(state), [state]);
+  const streak = useMemo(() => getEffectiveStreak(state.streak, new Date(), 14), [state.streak]);
 
+  // Sync saved learnerName only when user hasn't started typing a different value
   useEffect(() => {
-    if (state.learnerName && !holderName) setHolderName(state.learnerName);
-  }, [state.learnerName, holderName]);
+    setHolderName((cur) => (cur ? cur : state.learnerName || ''));
+  }, [state.learnerName]);
 
   useEffect(() => {
     if (!user) { setMfaCount(0); return; }
     listMfaFactors().then(({ all }) => setMfaCount((all || []).filter((f) => f.status === 'verified').length));
   }, [user]);
+
+  const handleSaveName = async (e) => {
+    e?.preventDefault?.();
+    setSavingName(true);
+    await saveProfileName(holderName);
+    setSavingName(false);
+  };
+
+  const handleSavePassword = async (e) => {
+    e.preventDefault();
+    if (newPass.length < 8) {
+      showToast('Use at least 8 characters for your password.', 'warning');
+      return;
+    }
+    if (newPass !== confirmPass) {
+      showToast('Passwords do not match.', 'warning');
+      return;
+    }
+    setSavingPass(true);
+    const { error } = await updatePassword(newPass);
+    setSavingPass(false);
+    if (error) showToast(error.message, 'warning');
+    else {
+      showToast('Password saved! You can now sign in with email + password.', 'success');
+      setNewPass('');
+      setConfirmPass('');
+      setPasswordRecovery(false);
+    }
+  };
+
+  const handleAuthSubmit = async (e) => {
+    e.preventDefault();
+    if (!cloudEnabled) {
+      showToast('Supabase env vars are not set on this host.', 'warning');
+      return;
+    }
+    setBusy(true);
+    try {
+      if (authTab === 'magic') {
+        const { error } = await signInWithMagicLink(email);
+        showToast(error ? error.message : 'Magic link sent — check your inbox.', error ? 'warning' : 'success');
+      } else if (authTab === 'signup') {
+        const cleanName = signupName.trim();
+        if (cleanName.length < 2) {
+          showToast('Enter your full name (for your certificate).', 'warning');
+          return;
+        }
+        if (password.length < 8) {
+          showToast('Password must be at least 8 characters.', 'warning');
+          return;
+        }
+        setLearnerName(cleanName);
+        setHolderName(cleanName);
+        const { data, error } = await signUpWithPassword(email, password, cleanName);
+        if (error) showToast(error.message, 'warning');
+        else if (data?.session) showToast('Account created & signed in!', 'success');
+        else showToast('Account created — check your email to confirm before signing in.', 'success');
+      } else {
+        const { error } = await signInWithPassword(email, password);
+        showToast(error ? error.message : 'Signed in successfully!', error ? 'warning' : 'success');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="page-shell px-4 py-8 sm:px-6 lg:px-8 xl:px-10 space-y-6">
@@ -69,57 +154,120 @@ export default function AccountPage() {
         <div className="flex items-start gap-3 rounded-2xl border border-cyan-400/25 bg-cyan-500/6 p-4 text-xs leading-relaxed text-slate-300 sm:text-sm">
           <CloudOff className="mt-0.5 h-4.5 w-4.5 shrink-0 text-cyan-300" />
           <span>
-            <strong className="text-white">Local Learning Mode</strong> — Your progress saves cleanly in this browser. Cloud sync &amp; cross-device certificate verification activate automatically once{' '}
+            <strong className="text-white">Local Learning Mode</strong> — Your progress saves cleanly in this browser. Cloud sync &amp; cross-device certificate verification activate once{' '}
             <code className="text-cyan-300">VITE_SUPABASE_URL</code> and{' '}
             <code className="text-cyan-300">VITE_SUPABASE_ANON_KEY</code> are configured.
           </span>
         </div>
       )}
 
-      {passwordRecovery && user && (
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (newPass.length < 10) return showToast('Use at least 10 characters.', 'warning');
-            const { error } = await updatePassword(newPass);
-            if (error) showToast(error.message, 'warning');
-            else {
-              showToast('Password updated.', 'success');
-              setNewPass('');
-              setPasswordRecovery(false);
-            }
-          }}
-          className="glass-card rounded-2xl border border-cyan-400/40 p-5 flex flex-col gap-3 sm:flex-row"
-        >
-          <input
-            type="password"
-            value={newPass}
-            onChange={(e) => setNewPass(e.target.value)}
-            placeholder="New password (min 10 chars)"
-            className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-4 py-2.5 text-sm text-white"
-          />
-          <button type="submit" className="rounded-xl bg-cyan-400 px-5 py-2.5 text-sm font-bold text-slate-950">
-            Save Password
+      {/* Daily Learning Streak Strip */}
+      <section className="hx-card rounded-2xl p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div
+              className={`flex h-12 w-12 items-center justify-center rounded-2xl border ${
+                streak.activeToday
+                  ? 'border-[#F59E0B]/45 bg-[#F59E0B]/15 text-[#FBBF24]'
+                  : 'border-white/[0.08] bg-[#1F2227] text-[#7A808A]'
+              }`}
+            >
+              <Flame className="h-6 w-6" />
+            </div>
+            <div>
+              <div className="flex items-baseline gap-2">
+                <span className="font-mono text-2xl font-extrabold text-white tabular-nums">
+                  {streak.current}
+                </span>
+                <span className="text-sm font-medium text-[#9CA3AF]">
+                  day streak
+                </span>
+                {streak.activeToday && (
+                  <span className="rounded-full border border-[#34D399]/35 bg-[#34D399]/12 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#6EE7B7]">
+                    Active today
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs text-[#7A808A]">
+                Best streak: <strong className="text-[#D1D5DB]">{streak.longest}d</strong> · Active days (last 30d):{' '}
+                <strong className="text-[#D1D5DB]">{streak.totalActiveDays}</strong>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5" aria-label="14-day activity streak">
+            {streak.days.map((d) => (
+              <div key={d.key} className="flex flex-col items-center gap-1" title={`${d.key}${d.active ? ' (Active)' : ''}`}>
+                <span
+                  className={`h-6 w-4 rounded-md border transition sm:w-5 ${
+                    d.active
+                      ? 'border-[#F59E0B]/60 bg-[#F59E0B]/80 shadow-[0_0_10px_-3px_rgba(245,158,11,0.7)]'
+                      : d.isToday
+                        ? 'border-[#D9F269]/60 bg-[#1F2227]'
+                        : 'border-white/[0.05] bg-[#111316]'
+                  }`}
+                />
+                <span className={`font-mono text-[9px] ${d.isToday ? 'font-bold text-[#D9F269]' : 'text-[#6E737D]'}`}>
+                  {d.label}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Editable Display & Certificate Full Name Card */}
+      <section className="hx-card rounded-2xl p-5 sm:p-6">
+        <form onSubmit={handleSaveName} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="flex-1">
+            <label htmlFor="profile-cert-name" className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#22D3EE]">
+              <UserRound className="h-3.5 w-3.5" />
+              Display Name &amp; Certificate Full Name
+            </label>
+            <p className="mt-0.5 text-xs text-[#7A808A]">
+              Type the exact name you want printed on your Master Certificate (never forced to your email prefix).
+            </p>
+            <input
+              id="profile-cert-name"
+              type="text"
+              autoComplete="name"
+              value={holderName}
+              onChange={(e) => {
+                setHolderName(e.target.value);
+                setLearnerName(e.target.value);
+              }}
+              placeholder="Enter your full name (e.g. Ayush Kumar)"
+              className="mt-2 w-full rounded-xl border border-white/[0.12] bg-[#0D0E10] px-4 py-2.5 text-sm text-white placeholder-[#4B5563] focus:border-[#D9F269] focus:outline-none"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={savingName}
+            className="hx-btn-lime inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-bold disabled:opacity-45"
+          >
+            <Save className="h-4 w-4" />
+            {savingName ? 'Saving…' : 'Save Name'}
           </button>
         </form>
-      )}
+      </section>
 
       {/* Auth + Security */}
       <div className="grid gap-6 md:grid-cols-2">
         <section className="glass-card rounded-2xl p-6 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h1 className="text-xl font-extrabold text-white">Account</h1>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 font-mono text-[10.5px] text-slate-300">
               {user ? <Cloud className="h-3.5 w-3.5 text-emerald-400" /> : <CloudOff className="h-3.5 w-3.5 text-cyan-300" />}
-              {authLoading ? 'Loading…' : user ? syncStatus : cloudEnabled ? 'Signed out' : 'Local'}
+              {authLoading ? 'Loading…' : user ? syncStatus : state.guestMode ? 'Guest' : cloudEnabled ? 'Signed out' : 'Local'}
             </span>
           </div>
 
           {user ? (
             <div className="space-y-4">
               <div className="rounded-xl border border-slate-800 bg-slate-950/65 p-4 text-sm">
-                <div className="font-semibold text-white">{user.email}</div>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <div className="font-semibold text-white">{state.learnerName || user.user_metadata?.full_name || user.email}</div>
+                <div className="mt-0.5 text-xs text-slate-400">{user.email}</div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
                   {(user.identities || []).map((i) => (
                     <span key={i.id} className="rounded border border-cyan-400/30 bg-cyan-400/10 px-2 py-0.5 font-mono text-[10px] uppercase text-cyan-200">
                       {i.provider}
@@ -127,6 +275,59 @@ export default function AccountPage() {
                   ))}
                 </div>
               </div>
+
+              {/* Always-available Set / Change Password form (works after Magic Link, GitHub, or Recovery!) */}
+              <form
+                onSubmit={handleSavePassword}
+                className={`rounded-xl border p-4 space-y-2.5 ${
+                  passwordRecovery ? 'border-[#D9F269]/60 bg-[#D9F269]/6' : 'border-slate-800 bg-slate-950/55'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+                    <KeyRound className="h-3.5 w-3.5" />
+                    {passwordRecovery ? 'Reset Password Required' : 'Set / Change Password'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPass((v) => !v)}
+                    className="text-[11px] text-slate-400 hover:text-white inline-flex items-center gap-1"
+                  >
+                    {showNewPass ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    {showNewPass ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Signed in via Magic Link? Set a password here so you can log in directly with email + password next time.
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <input
+                    type={showNewPass ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    value={newPass}
+                    onChange={(e) => setNewPass(e.target.value)}
+                    placeholder="New password (min 8 chars)"
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#D9F269] focus:outline-none"
+                  />
+                  <input
+                    type={showNewPass ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    value={confirmPass}
+                    onChange={(e) => setConfirmPass(e.target.value)}
+                    placeholder="Confirm password"
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#D9F269] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingPass || !newPass}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-45"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  {savingPass ? 'Saving…' : 'Save Password'}
+                </button>
+              </form>
+
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -146,6 +347,18 @@ export default function AccountPage() {
             </div>
           ) : (
             <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-slate-400">
+                  {state.guestMode ? 'Browsing in Guest Mode (local only).' : 'Sign in to sync progress & certificates.'}
+                </span>
+                <Link
+                  to="/login"
+                  className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#D9F269] hover:underline"
+                >
+                  <LogIn className="h-3 w-3" /> Full Login Page
+                </Link>
+              </div>
+
               <button
                 type="button"
                 disabled={busy || !cloudEnabled}
@@ -159,30 +372,88 @@ export default function AccountPage() {
               >
                 <Github className="h-4 w-4" /> Continue with GitHub (PKCE)
               </button>
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  setBusy(true);
-                  const { error } = await signInWithMagicLink(email);
-                  showToast(error ? error.message : 'Magic link sent — check your inbox.', error ? 'warning' : 'success');
-                  setBusy(false);
-                }}
-                className="flex flex-col gap-2"
-              >
+
+              <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.08] bg-[#0D0E10] p-1">
+                {[
+                  ['signin', 'Password'],
+                  ['signup', 'Sign Up'],
+                  ['magic', 'Magic Link'],
+                ].map(([id, lbl]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={authTab === id}
+                    onClick={() => setAuthTab(id)}
+                    className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
+                      authTab === id ? 'bg-[#D9F269] text-[#0D0E10]' : 'text-[#9CA3AF] hover:text-white'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+
+              <form onSubmit={handleAuthSubmit} className="space-y-2">
+                {authTab === 'signup' && (
+                  <input
+                    type="text"
+                    autoComplete="name"
+                    required
+                    value={signupName}
+                    onChange={(e) => setSignupName(e.target.value)}
+                    placeholder="Full name (for certificate)"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950/85 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                  />
+                )}
                 <input
                   type="email"
+                  autoComplete="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"
-                  className="rounded-xl border border-slate-700 bg-slate-950/85 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950/85 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
                 />
+                {authTab !== 'magic' && (
+                  <div className="relative">
+                    <input
+                      type={showPass ? 'text' : 'password'}
+                      autoComplete={authTab === 'signup' ? 'new-password' : 'current-password'}
+                      required
+                      minLength={authTab === 'signup' ? 8 : undefined}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={authTab === 'signup' ? 'Create password (min 8 chars)' : 'Your password'}
+                      className="w-full rounded-xl border border-slate-700 bg-slate-950/85 px-4 py-2.5 pr-10 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      aria-label={showPass ? 'Hide password' : 'Show password'}
+                      onClick={() => setShowPass((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
+                    >
+                      {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                )}
                 <button
                   type="submit"
                   disabled={busy || !cloudEnabled}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-45"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-45"
                 >
-                  <Mail className="h-4 w-4" /> Send Magic Link
+                  {authTab === 'magic' ? (
+                    <>
+                      <Mail className="h-4 w-4" /> Send Magic Link
+                    </>
+                  ) : authTab === 'signup' ? (
+                    <>
+                      <UserRound className="h-4 w-4" /> Create Account
+                    </>
+                  ) : (
+                    <>
+                      <KeyRound className="h-4 w-4" /> Sign In with Password
+                    </>
+                  )}
                 </button>
               </form>
             </div>
@@ -198,7 +469,7 @@ export default function AccountPage() {
           <ul className="space-y-2 text-xs leading-relaxed text-slate-300">
             <li className="flex items-start gap-2">
               <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-              <span>OAuth uses single-use PKCE codes; zero raw JWT or refresh tokens stored in custom localStorage keys.</span>
+              <span>Supports Email + Password, Magic Link OTP, and single-use GitHub PKCE OAuth with zero raw JWTs in custom localStorage keys.</span>
             </li>
             <li className="flex items-start gap-2">
               <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
@@ -222,11 +493,11 @@ export default function AccountPage() {
                 const target = user?.email || email.trim();
                 if (!target) return showToast('Enter your email first.', 'warning');
                 const { error } = await sendPasswordReset(target);
-                showToast(error ? error.message : 'Recovery link sent.', error ? 'warning' : 'success');
+                showToast(error ? error.message : 'Recovery link sent — check your inbox.', error ? 'warning' : 'success');
               }}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-200 disabled:opacity-45"
             >
-              <KeyRound className="h-3.5 w-3.5 text-cyan-400" /> Password Recovery
+              <KeyRound className="h-3.5 w-3.5 text-cyan-400" /> Send Password Reset
             </button>
             {!confirmClear ? (
               <button
@@ -276,10 +547,10 @@ export default function AccountPage() {
           <div className="flex w-full flex-col gap-2 sm:flex-row sm:w-auto">
             <input
               value={holderName}
-              disabled={!mp.eligible}
               onChange={(e) => { setHolderName(e.target.value); setLearnerName(e.target.value); }}
-              placeholder="Your full name"
-              className="rounded-xl border border-slate-700 bg-slate-950/85 px-4 py-2.5 text-sm text-white placeholder-slate-500 disabled:opacity-45"
+              placeholder="Full name on certificate"
+              aria-label="Full name on certificate"
+              className="rounded-xl border border-slate-700 bg-slate-950/85 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-[#D9F269] focus:outline-none"
             />
             <button
               type="button"
@@ -292,6 +563,13 @@ export default function AccountPage() {
             </button>
           </div>
         </div>
+
+        <p className="font-mono text-[11px] text-slate-400">
+          Certificate preview name:{' '}
+          <strong className={holderName.trim() ? 'text-[#D9F269]' : 'text-amber-300'}>
+            {holderName.trim() || 'Not set yet — type your full name above'}
+          </strong>
+        </p>
 
         {!mp.eligible && (
           <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-xs text-slate-400">

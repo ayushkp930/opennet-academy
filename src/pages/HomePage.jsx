@@ -5,6 +5,7 @@ import {
   ArrowRight,
   CheckCircle2,
   ClipboardCheck,
+  Flame,
   Lock,
   Play,
   Route,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useOpenNet } from '../context/OpenNetContext.jsx';
 import { getMasterProgress, getStepGateStatus } from '../utils/progress.js';
+import { getEffectiveStreak } from '../utils/streak.js';
 import { STEP_MAP, STEP_REGISTRY, TOTAL_SLIDES, TOTAL_STEPS } from '../data/stepRegistry.js';
 import PacketFlowAnimator from '../components/PacketFlowAnimator.jsx';
 
@@ -25,6 +27,7 @@ import PacketFlowAnimator from '../components/PacketFlowAnimator.jsx';
 export default function HomePage() {
   const { state, user, cloudEnabled } = useOpenNet();
   const mp = getMasterProgress(state);
+  const streak = getEffectiveStreak(state.streak, new Date(), 14);
   const currentMeta = STEP_MAP[mp.currentStep] || STEP_REGISTRY[0];
   const currentGates = getStepGateStatus(state, mp.currentStep);
   const startHref = `/step/${mp.currentStep}`;
@@ -81,7 +84,21 @@ export default function HomePage() {
             Network Command
           </h1>
           <p className="mt-1 text-xs text-[#7A808A] sm:text-[13px]">
-            {todayStr} · Free {TOTAL_STEPS}-step sequential mastery · {user ? 'Cloud synced' : cloudEnabled ? 'Signed out' : 'Local learning mode'}
+            {todayStr} · Free {TOTAL_STEPS}-step sequential mastery ·{' '}
+            {user ? (
+              'Cloud synced'
+            ) : state.guestMode ? (
+              <>
+                Guest Mode{' '}
+                <Link to="/login" className="font-medium text-[#22D3EE] hover:underline">
+                  (Sign in to sync)
+                </Link>
+              </>
+            ) : cloudEnabled ? (
+              'Signed out'
+            ) : (
+              'Local learning mode'
+            )}
           </p>
         </div>
 
@@ -140,6 +157,54 @@ export default function HomePage() {
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#7C6CF6]" />
                 <span className="truncate">Cert Vault</span>
               </Link>
+            </div>
+          </section>
+
+          {/* Daily Learning Streak Card */}
+          <section className="hx-card rounded-2xl p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
+                    streak.activeToday
+                      ? 'border-[#F59E0B]/45 bg-[#F59E0B]/15 text-[#FBBF24]'
+                      : 'border-white/[0.08] bg-[#1F2227] text-[#7A808A]'
+                  }`}
+                >
+                  <Flame className="h-4.5 w-4.5" />
+                </span>
+                <div>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-mono text-lg font-bold text-white tabular-nums">{streak.current}</span>
+                    <span className="text-xs font-medium text-[#9CA3AF]">day streak</span>
+                  </div>
+                  <p className="text-[11px] text-[#7A808A]">
+                    {streak.activeToday ? 'Goal hit today — keep going!' : 'View a slide or pass a quiz today'}
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-full bg-[#24282E] px-2 py-0.5 font-mono text-[10px] text-[#D1D5DB] tabular-nums">
+                Best {streak.longest}d
+              </span>
+            </div>
+
+            <div className="mt-3.5 grid grid-cols-[repeat(14,minmax(0,1fr))] gap-1" aria-label="Last 14 days activity">
+              {streak.days.map((d) => (
+                <div key={d.key} className="flex flex-col items-center gap-1" title={`${d.key}${d.active ? ' (Active)' : ''}`}>
+                  <span
+                    className={`h-4 w-full rounded-[4px] border ${
+                      d.active
+                        ? 'border-[#F59E0B]/60 bg-[#F59E0B]/85'
+                        : d.isToday
+                          ? 'border-[#D9F269]/60 bg-[#1F2227]'
+                          : 'border-white/[0.05] bg-[#111316]'
+                    }`}
+                  />
+                  <span className={`font-mono text-[8.5px] ${d.isToday ? 'text-[#D9F269] font-bold' : 'text-[#6E737D]'}`}>
+                    {d.label}
+                  </span>
+                </div>
+              ))}
             </div>
           </section>
 

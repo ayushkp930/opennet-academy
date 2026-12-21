@@ -60,6 +60,25 @@ export async function signInWithPassword(email, password) {
   return supabase.auth.signInWithPassword({ email: String(email || '').trim(), password });
 }
 
+export async function signUpWithPassword(email, password, fullName = '') {
+  if (!supabase) return { error: new Error('Supabase is not configured. Running in Local Learning Mode.') };
+  const cleanName = String(fullName || '').trim();
+  return supabase.auth.signUp({
+    email: String(email || '').trim(),
+    password,
+    options: {
+      emailRedirectTo: getRedirectUrl(),
+      data: cleanName ? { full_name: cleanName } : undefined,
+    },
+  });
+}
+
+export async function updateProfileName(fullName) {
+  if (!supabase) return { error: null };
+  const cleanName = String(fullName || '').trim();
+  return supabase.auth.updateUser({ data: { full_name: cleanName } });
+}
+
 export async function sendPasswordReset(email) {
   if (!supabase) return { error: new Error('Supabase is not configured. Running in Local Learning Mode.') };
   return supabase.auth.resetPasswordForEmail(String(email || '').trim(), { redirectTo: getRedirectUrl() });
