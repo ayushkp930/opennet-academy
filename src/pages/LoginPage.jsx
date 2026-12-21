@@ -290,7 +290,7 @@ export default function LoginPage() {
                           required
                           value={fullName}
                           onChange={(e) => setFullName(e.target.value)}
-                          placeholder="e.g. Ayush Kumar"
+                          placeholder="Enter your full name"
                           className="w-full rounded-xl border border-white/[0.1] bg-[#0D0E10] py-2.5 pl-10 pr-4 text-sm text-white placeholder-[#4B5563] focus:border-[#D9F269] focus:outline-none"
                         />
                       </div>

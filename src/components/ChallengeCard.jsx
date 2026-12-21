@@ -5,19 +5,18 @@ import FixFirstDrillPanel from './drills/FixFirstDrillPanel.jsx';
 export default function ChallengeCard({
   stepNumber,
   challenge,
+  drill = null,
   passed = false,
   bestScore = 0,
   recoveryVerified = false,
-  savedPostmortem = null,
   onRecoveryVerified,
   onMissFault,
-  onSavePostmortem,
+  onOpenReview,
   onPass,
 }) {
   const [values, setValues] = useState({});
   const [hintShown, setHintShown] = useState(false);
   const [check, setCheck] = useState(null);
-  const [drill, setDrill] = useState(null);
   const [localRecovered, setLocalRecovered] = useState(recoveryVerified || passed);
 
   useEffect(() => {
@@ -26,16 +25,6 @@ export default function ChallengeCard({
     setCheck(null);
     setLocalRecovered(recoveryVerified || passed);
   }, [stepNumber, recoveryVerified, passed]);
-
-  useEffect(() => {
-    let alive = true;
-    import('../data/drills/faultPresets.js').then((mod) => {
-      if (alive) setDrill(mod.getDrillForStep(stepNumber));
-    });
-    return () => {
-      alive = false;
-    };
-  }, [stepNumber]);
 
   if (!challenge) return null;
 
@@ -65,46 +54,46 @@ export default function ChallengeCard({
   };
 
   return (
-    <div className="glass-card rounded-2xl p-5 sm:p-7 space-y-5">
+    <div className="space-y-6">
+      <FixFirstDrillPanel
+        stepNumber={stepNumber}
+        drill={drill}
+        recoveryVerified={localRecovered || recoveryVerified || passed}
+        onRecoveryVerified={(faultId, fixId, label) => {
+          setLocalRecovered(true);
+          onRecoveryVerified?.(faultId, fixId, label);
+        }}
+        onMissFault={(d, label) => onMissFault?.(d, label)}
+        onOpenReview={onOpenReview}
+      />
+
+      <div className="hx-card rounded-xl p-5 sm:p-6 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-300">
-            Step {stepNumber} Practical Challenge
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#FBBF24]">
+            Step {stepNumber} Verification Inputs
           </span>
-          <h2 className="mt-1 text-xl font-bold text-white">{challenge.title}</h2>
-          <p className="mt-1.5 text-sm leading-relaxed text-slate-300 whitespace-pre-line">{challenge.scenario}</p>
+          <h2 className="mt-1 text-lg font-bold text-[#F1F5F9] sm:text-xl">{challenge.title}</h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-[#CBD5E1] whitespace-pre-line">{challenge.scenario}</p>
         </div>
         {passed && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-400/12 px-3 py-1 font-mono text-xs font-bold text-emerald-300">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#34D399]/35 bg-[#34D399]/10 px-3 py-1 font-mono text-xs font-semibold text-[#34D399]">
             <CheckCircle2 className="h-4 w-4" /> Verified ({bestScore}%)
           </span>
         )}
       </div>
 
       {challenge.artifact && (
-        <div className="overflow-hidden rounded-xl border border-slate-700/80 bg-[#050811]">
-          <div className="flex items-center gap-2 border-b border-slate-800 bg-slate-900/75 px-4 py-2 font-mono text-[11px] text-cyan-300">
+        <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#060913]">
+          <div className="flex items-center gap-2 border-b border-white/[0.07] bg-[#0D1322] px-4 py-2 font-mono text-[11px] text-[#22D3EE]">
             <Terminal className="h-3.5 w-3.5" />
             {challenge.artifactLabel || 'Artifact'}
           </div>
-          <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-slate-200 sm:text-[13px]">
+          <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-[#CBD5E1] sm:text-[13px]">
             <code>{challenge.artifact}</code>
           </pre>
         </div>
       )}
-
-      <FixFirstDrillPanel
-        stepNumber={stepNumber}
-        drill={drill}
-        recoveryVerified={localRecovered || recoveryVerified || passed}
-        savedPostmortem={savedPostmortem}
-        onRecoveryVerified={(faultId, fixId) => {
-          setLocalRecovered(true);
-          onRecoveryVerified?.(faultId, fixId);
-        }}
-        onMissFault={(d) => onMissFault?.(d)}
-        onSavePostmortem={(pm) => onSavePostmortem?.(pm)}
-      />
 
       <form onSubmit={verify} className="space-y-4">
         {challenge.fields.map((f) => {
@@ -181,6 +170,7 @@ export default function ChallengeCard({
           </button>
         </div>
       </form>
+      </div>
     </div>
   );
 }

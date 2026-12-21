@@ -160,7 +160,7 @@ export async function renderCertificateCanvas(canvas, cert) {
   ng.addColorStop(1, '#FBBF24');
   ctx.font = '800 68px Inter, system-ui, sans-serif';
   ctx.fillStyle = ng;
-  ctx.fillText((cert.holderName || 'OpenNet Learner').slice(0, 38), W / 2, 488);
+  ctx.fillText((String(cert.holderName || '').trim() || 'Learner Name').slice(0, 38), W / 2, 488);
 
   // Hairline underline rule
   const ul = ctx.createLinearGradient(W * 0.22, 0, W * 0.78, 0);

@@ -27,7 +27,10 @@ export async function createMasterCertificateRecord({
 }) {
   const id = generateMasterCertId();
   const issuedAt = new Date().toISOString();
-  const cleanName = String(holderName || '').trim() || 'OpenNet Learner';
+  const cleanName = String(holderName || '').trim();
+  if (cleanName.length < 2) {
+    throw new Error('Enter your full name (at least 2 characters) before generating a certificate.');
+  }
   const canonical = JSON.stringify({
     id,
     holderName: cleanName,

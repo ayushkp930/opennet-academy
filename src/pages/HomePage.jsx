@@ -76,7 +76,7 @@ export default function HomePage() {
   });
 
   return (
-    <div className="page-shell px-4 py-6 sm:px-6 lg:px-8 space-y-5">
+    <div className="page-shell py-6 space-y-6">
       {/* Page Header Row (Exact Haulix H1 + right CTA pills) */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -127,10 +127,10 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* Main Asymmetric Command Grid (Left 5/12, Right 7/12 — matching Haulix Overview!) */}
-      <div className="grid gap-4 lg:grid-cols-12">
+      {/* Main Asymmetric Command Grid */}
+      <div className="grid gap-6 lg:grid-cols-12">
         {/* LEFT COLUMN */}
-        <div className="flex flex-col gap-4 lg:col-span-5">
+        <div className="flex flex-col gap-6 lg:col-span-5">
           {/* Quick Actions */}
           <section className="hx-card rounded-2xl p-4 sm:p-5">
             <h2 className="text-[14px] font-medium text-[#F3F4F6]">Quick Actions</h2>
@@ -306,12 +306,12 @@ export default function HomePage() {
         </div>
 
         {/* RIGHT COLUMN */}
-        <div className="flex flex-col gap-4 lg:col-span-7 min-w-0">
+        <div className="flex flex-col gap-6 lg:col-span-7 min-w-0">
           {/* Live PacketFlow Telemetry Panel */}
           <PacketFlowAnimator presetId={currentMeta.preset || 'quic-migration'} />
 
-          {/* 2-Up Haulix Charts Row: Bar Chart (Cyan) + Smooth Area Chart (Violet) */}
-          <div className="grid gap-4 sm:grid-cols-2">
+          {/* 2-Up Charts Row */}
+          <div className="grid gap-6 sm:grid-cols-2">
             {/* Step Mastery Trend Bar Chart */}
             <section className="hx-card rounded-2xl p-4 sm:p-5">
               <div className="flex items-start justify-between gap-2">

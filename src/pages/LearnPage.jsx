@@ -48,7 +48,7 @@ export default function LearnPage() {
   };
 
   return (
-    <div className="page-shell px-4 py-6 sm:px-6 lg:px-8 space-y-5">
+    <div className="page-shell py-6 space-y-6">
       {/* Header Row matching Haulix "Driver Management" */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>

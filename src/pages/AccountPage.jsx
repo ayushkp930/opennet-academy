@@ -85,8 +85,14 @@ export default function AccountPage() {
 
   const handleSaveName = async (e) => {
     e?.preventDefault?.();
+    const clean = holderName.trim();
+    if (clean.length < 2) {
+      showToast('Enter your full name (at least 2 characters).', 'warning');
+      return;
+    }
     setSavingName(true);
-    await saveProfileName(holderName);
+    await saveProfileName(clean);
+    setHolderName(clean);
     setSavingName(false);
   };
 
@@ -149,7 +155,7 @@ export default function AccountPage() {
   };
 
   return (
-    <div className="page-shell px-4 py-8 sm:px-6 lg:px-8 xl:px-10 space-y-6">
+    <div className="page-shell py-6 space-y-6">
       {!cloudEnabled && (
         <div className="flex items-start gap-3 rounded-2xl border border-cyan-400/25 bg-cyan-500/6 p-4 text-xs leading-relaxed text-slate-300 sm:text-sm">
           <CloudOff className="mt-0.5 h-4.5 w-4.5 shrink-0 text-cyan-300" />
@@ -162,7 +168,7 @@ export default function AccountPage() {
       )}
 
       {/* Daily Learning Streak Strip */}
-      <section className="hx-card rounded-2xl p-5 sm:p-6">
+      <section className="hx-card rounded-xl p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <div
@@ -217,14 +223,14 @@ export default function AccountPage() {
       </section>
 
       {/* Editable Display & Certificate Full Name Card */}
-      <section className="hx-card rounded-2xl p-5 sm:p-6">
+      <section className="hx-card rounded-xl p-5 sm:p-6">
         <form onSubmit={handleSaveName} className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1">
             <label htmlFor="profile-cert-name" className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#22D3EE]">
               <UserRound className="h-3.5 w-3.5" />
               Display Name &amp; Certificate Full Name
             </label>
-            <p className="mt-0.5 text-xs text-[#7A808A]">
+            <p className="mt-0.5 text-xs text-[#94A3B8]">
               Type the exact name you want printed on your Master Certificate (never forced to your email prefix).
             </p>
             <input
@@ -236,8 +242,8 @@ export default function AccountPage() {
                 setHolderName(e.target.value);
                 setLearnerName(e.target.value);
               }}
-              placeholder="Enter your full name (e.g. Ayush Kumar)"
-              className="mt-2 w-full rounded-xl border border-white/[0.12] bg-[#0D0E10] px-4 py-2.5 text-sm text-white placeholder-[#4B5563] focus:border-[#D9F269] focus:outline-none"
+              placeholder="Enter your full name"
+              className="mt-2 w-full rounded-xl border border-white/[0.1] bg-[#060913] px-4 py-2.5 text-sm text-[#F1F5F9] placeholder-[#475569] focus:border-[#22D3EE] focus:outline-none"
             />
           </div>
           <button
@@ -253,7 +259,7 @@ export default function AccountPage() {
 
       {/* Auth + Security */}
       <div className="grid gap-6 md:grid-cols-2">
-        <section className="glass-card rounded-2xl p-6 space-y-4">
+        <section className="hx-card rounded-xl p-6 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h1 className="text-xl font-extrabold text-white">Account</h1>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 font-mono text-[10.5px] text-slate-300">
@@ -461,7 +467,7 @@ export default function AccountPage() {
         </section>
 
         {/* Security Panel */}
-        <section className="glass-card rounded-2xl p-6 space-y-4">
+        <section className="hx-card rounded-xl p-6 space-y-4">
           <div className="flex items-center gap-2">
             <Shield className="h-5 w-5 text-emerald-400" />
             <h2 className="text-lg font-bold text-white">Security</h2>
@@ -530,7 +536,7 @@ export default function AccountPage() {
       </div>
 
       {/* Progress & Single Master Certificate Vault */}
-      <section className="glass-card rounded-2xl p-6 sm:p-8 space-y-5">
+      <section className="hx-card rounded-xl p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <ProgressRing percent={mp.percent} size={68} stroke={6} color={mp.eligible ? '#34D399' : '#22D3EE'} />
@@ -548,27 +554,30 @@ export default function AccountPage() {
             <input
               value={holderName}
               onChange={(e) => { setHolderName(e.target.value); setLearnerName(e.target.value); }}
-              placeholder="Full name on certificate"
-              aria-label="Full name on certificate"
-              className="rounded-xl border border-slate-700 bg-slate-950/85 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-[#D9F269] focus:outline-none"
+              placeholder="Enter your full name"
+              aria-label="Enter your full name"
+              className="rounded-xl border border-white/[0.1] bg-[#060913] px-4 py-2.5 text-sm text-[#F1F5F9] placeholder-[#475569] focus:border-[#22D3EE] focus:outline-none"
             />
             <button
               type="button"
-              disabled={!mp.eligible}
-              onClick={() => issueMasterCertificate(holderName)}
+              disabled={!mp.eligible || holderName.trim().length < 2}
+              onClick={() => issueMasterCertificate(holderName.trim())}
               className="hx-btn-lime inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm"
             >
-              {mp.eligible ? <Award className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+              {mp.eligible && holderName.trim().length >= 2 ? <Award className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
               {state.masterCertificate ? 'Re-issue Master Cert' : 'Generate Certificate'}
             </button>
           </div>
         </div>
 
-        <p className="font-mono text-[11px] text-slate-400">
+        <p className="font-mono text-[11px] text-[#94A3B8]">
           Certificate preview name:{' '}
-          <strong className={holderName.trim() ? 'text-[#D9F269]' : 'text-amber-300'}>
-            {holderName.trim() || 'Not set yet — type your full name above'}
+          <strong className={holderName.trim().length >= 2 ? 'text-[#22D3EE]' : 'text-[#FBBF24]'}>
+            {holderName.trim() || 'Learner Name'}
           </strong>
+          {holderName.trim().length > 0 && holderName.trim().length < 2 && (
+            <span className="ml-2 text-[#F87171]">(Minimum 2 characters required)</span>
+          )}
         </p>
 
         {!mp.eligible && (

@@ -81,7 +81,7 @@ function AppShell() {
   const isLoginRoute = location.pathname === '/login';
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col bg-[#0D0E10]">
+    <div className="relative flex min-h-screen w-full flex-col bg-[#060913]">
       <QueryVerifyRedirect />
       {!isLoginRoute && <Navbar />}
       <main className={`relative z-10 flex-1 w-full ${isLoginRoute ? '' : 'md:pl-[60px]'}`}>

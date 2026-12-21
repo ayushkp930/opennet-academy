@@ -13,42 +13,51 @@ export default function CertificateCard({ cert }) {
     if (ref.current && cert) renderCertificateCanvas(ref.current, cert).catch(() => {});
   }, [cert]);
 
+  const cleanHolderName = String(cert?.holderName || '').trim();
+  const hasValidName = cleanHolderName.length >= 2;
   const isCloud = cert.verificationSource === 'cloud';
   const url = buildVerifyUrl(cert.id);
 
   return (
-    <div className="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
+    <div className="hx-card rounded-xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         {isCloud ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-400/10 px-3 py-1 font-mono font-semibold text-emerald-300">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#34D399]/35 bg-[#34D399]/10 px-3 py-1 font-mono font-semibold text-[#34D399]">
             <ShieldCheck className="h-3.5 w-3.5" /> Cloud-Verified
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1 font-mono font-semibold text-amber-300">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FBBF24]/35 bg-[#FBBF24]/10 px-3 py-1 font-mono font-semibold text-[#FBBF24]">
             <AlertTriangle className="h-3.5 w-3.5" /> Local Mode — Not Cloud Verified
           </span>
         )}
-        <span className="font-mono text-[10.5px] text-slate-400">ID: <strong className="text-cyan-300">{cert.id}</strong></span>
+        <span className="font-mono text-[11px] text-[#94A3B8]">ID: <strong className="text-[#22D3EE]">{cert.id}</strong></span>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-amber-400/25 bg-[#060913]">
-        <canvas ref={ref} aria-label={`Master Certificate for ${cert.holderName}`} className="block h-auto w-full" />
+      {!hasValidName && (
+        <div className="flex items-center gap-2 rounded-xl border border-[#FBBF24]/40 bg-[#FBBF24]/10 px-3 py-2 text-xs text-[#FEF3C7]">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-[#FBBF24]" />
+          <span>Enter a valid full name (at least 2 characters) before downloading PNG or PDF.</span>
+        </div>
+      )}
+
+      <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#060913]">
+        <canvas ref={ref} aria-label={`Master Certificate for ${hasValidName ? cleanHolderName : 'Learner Name'}`} className="block h-auto w-full" />
       </div>
 
       <div className="flex flex-wrap items-center justify-end gap-2">
         <button
           type="button"
-          disabled={busy !== null}
-          onClick={async () => { setBusy('png'); try { await downloadPNG(cert); } finally { setBusy(null); } }}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-400/12 px-3 py-2 text-xs font-semibold text-cyan-200"
+          disabled={busy !== null || !hasValidName}
+          onClick={async () => { setBusy('png'); try { await downloadPNG({ ...cert, holderName: cleanHolderName }); } finally { setBusy(null); } }}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#22D3EE]/40 bg-[#22D3EE]/10 px-3 py-2 text-xs font-semibold text-[#22D3EE] disabled:opacity-40"
         >
           <FileImage className="h-3.5 w-3.5" /> {busy === 'png' ? 'Rendering…' : 'PNG'}
         </button>
         <button
           type="button"
-          disabled={busy !== null}
-          onClick={async () => { setBusy('pdf'); try { await downloadPDF(cert); } finally { setBusy(null); } }}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-cyan-400 to-emerald-400 px-3.5 py-2 text-xs font-bold text-slate-950"
+          disabled={busy !== null || !hasValidName}
+          onClick={async () => { setBusy('pdf'); try { await downloadPDF({ ...cert, holderName: cleanHolderName }); } finally { setBusy(null); } }}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#22D3EE] px-3.5 py-2 text-xs font-bold text-[#060913] disabled:opacity-40"
         >
           <FileText className="h-3.5 w-3.5" /> {busy === 'pdf' ? 'Exporting…' : 'PDF'}
         </button>
@@ -59,14 +68,14 @@ export default function CertificateCard({ cert }) {
             setCopied(true);
             setTimeout(() => setCopied(false), 1800);
           }}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-200"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#060913] px-3 py-2 text-xs text-[#CBD5E1]"
         >
-          {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+          {copied ? <Check className="h-3.5 w-3.5 text-[#34D399]" /> : <Copy className="h-3.5 w-3.5" />}
           {copied ? 'Copied' : 'Verify Link'}
         </button>
         <Link
           to={`/verify/${encodeURIComponent(cert.id)}`}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-200 hover:border-cyan-400/50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#060913] px-3 py-2 text-xs text-[#CBD5E1] hover:border-[#22D3EE]/50"
         >
           <ExternalLink className="h-3.5 w-3.5" /> Open
         </Link>

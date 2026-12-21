@@ -94,13 +94,13 @@ Prefix              AS_PATH       ROV State   Action
         language: 'json',
         snippet: `{
   "iss": "https://spire.acme.internal",
-  "sub": "user:alice@acme.com",
+  "sub": "user:operator@example.org",
   "act": { "sub": "spiffe://acme.internal/agent/finance-reader" },
   "scope": "invoices:read",
   "cnf": { "x5t#S256": "8mK3...mTLS-cert-thumbprint" },
   "exp": 1766244900
 }`,
-        output: 'Token TTL is 15 minutes, bound to the agent mTLS certificate, and preserves Alice as initiator.',
+        output: 'Token TTL is 15 minutes, bound to the agent mTLS certificate, and preserves the human operator as initiator.',
       },
     },
     {

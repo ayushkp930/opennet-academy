@@ -76,10 +76,10 @@ export default function Navbar() {
 
   return (
     <>
-      {/* Desktop Fixed Slim Icon-Only Left Rail (Haulix signature) */}
+      {/* Desktop Fixed Slim Icon-Only Left Rail */}
       <aside
         aria-label="Primary navigation rail"
-        className="fixed inset-y-0 left-0 z-40 hidden w-[60px] flex-col items-center justify-between border-r border-white/[0.06] bg-[#131518] py-3.5 md:flex"
+        className="fixed inset-y-0 left-0 z-40 hidden w-[60px] flex-col items-center justify-between border-r border-white/[0.06] bg-[#090E1A] py-3.5 md:flex"
       >
         <div className="flex flex-col items-center gap-5">
           {/* Pale Lime-Yellow Brand Mark */}
@@ -145,9 +145,9 @@ export default function Navbar() {
         </div>
       </aside>
 
-      {/* Top Command Utility Strip */}
-      <header className="sticky top-0 z-30 w-full border-b border-white/[0.06] bg-[#0D0E10]/95 backdrop-blur-md md:pl-[60px]">
-        <div className="page-shell flex h-[54px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+      {/* Slim Single-Row Top Utility Strip */}
+      <header className="sticky top-0 z-30 w-full border-b border-white/[0.06] bg-[#060913]/95 backdrop-blur-md md:pl-[60px]">
+        <div className="page-shell flex h-14 items-center justify-between gap-3">
           {/* Left: Mobile trigger / History chevrons / Breadcrumb / Inline Telemetry KPI Pills */}
           <div className="flex min-w-0 items-center gap-2.5 lg:gap-4">
             <button
@@ -198,14 +198,9 @@ export default function Navbar() {
               <span className="font-medium text-[#F3F4F6]">{routeLabel}</span>
             </div>
 
-            <div className="hidden items-center gap-2 lg:flex">
+            <div className="hidden items-center gap-2 lg:flex whitespace-nowrap">
               <KpiPill icon={Flame} label="Streak" value={`${streak.current}d`} tone={streak.activeToday ? 'amber' : 'slate'} />
               <KpiPill icon={Activity} label="Steps" value={`${mp.completedSteps}/${TOTAL_STEPS}`} tone="emerald" />
-              <div className="hidden items-center gap-2 xl:flex">
-                <KpiPill icon={BookOpen} label="Slides" value={`${totalSlidesViewed}/${TOTAL_SLIDES}`} />
-                <KpiPill icon={CheckCircle2} label="Quizzes ≥80%" value={`${mp.quizzesPassed}/${TOTAL_STEPS}`} />
-                <KpiPill icon={ShieldCheck} label="Labs" value={`${mp.challengesPassed}/${TOTAL_STEPS}`} />
-              </div>
               <KpiPill label="Avg" value={`${mp.overallScore}%`} tone={mp.overallScore >= 80 ? 'lime' : 'slate'} />
             </div>
           </div>
