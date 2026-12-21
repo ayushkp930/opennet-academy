@@ -14,8 +14,11 @@ export const DEFAULT_STATE = {
     lastActiveDate: null,
     activeDates: [],
   },
+  missedFaults: {},
+  stepMissedFaults: {},
+  dismissedRecaps: {},
   steps: {
-    // [stepNumber]: { slidesVisited: [], slidesDone: false, bestQuizScore: 0, quizAttempts: 0, challengePassed: false, challengeScore: 0, completedAt: null }
+    // [stepNumber]: { slidesVisited: [], slidesDone: false, bestQuizScore: 0, quizAttempts: 0, challengePassed: false, challengeScore: 0, recoveryVerified: false, completedAt: null }
   },
   masterCertificate: null,
 };
@@ -34,6 +37,9 @@ export function loadLocalState() {
       streak: parsed.streak && typeof parsed.streak === 'object'
         ? { ...DEFAULT_STATE.streak, ...parsed.streak }
         : { ...DEFAULT_STATE.streak },
+      missedFaults: parsed.missedFaults && typeof parsed.missedFaults === 'object' ? parsed.missedFaults : {},
+      stepMissedFaults: parsed.stepMissedFaults && typeof parsed.stepMissedFaults === 'object' ? parsed.stepMissedFaults : {},
+      dismissedRecaps: parsed.dismissedRecaps && typeof parsed.dismissedRecaps === 'object' ? parsed.dismissedRecaps : {},
       steps,
     };
   } catch {

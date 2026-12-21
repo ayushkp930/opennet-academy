@@ -22,6 +22,7 @@ import SlideViewer from '../components/SlideViewer.jsx';
 import QuizEngine from '../components/QuizEngine.jsx';
 import ChallengeCard from '../components/ChallengeCard.jsx';
 import SubnetCalculator from '../components/SubnetCalculator.jsx';
+import MissedFaultRecapCard from '../components/drills/MissedFaultRecapCard.jsx';
 
 export default function StepPage() {
   const { num } = useParams();
@@ -32,6 +33,9 @@ export default function StepPage() {
     markSlideVisited,
     recordQuizAttempt,
     recordChallengePass,
+    recordChallengeRecovery,
+    recordMissedFault,
+    dismissRecap,
     setDrawerOpen,
     showToast,
   } = useOpenNet();
@@ -96,6 +100,10 @@ export default function StepPage() {
   };
 
   const nextUnlocked = stepNumber < TOTAL_STEPS && isStepUnlocked(state, stepNumber + 1);
+  const prevMissed =
+    stepNumber > 1 && !state.dismissedRecaps?.[stepNumber - 1]
+      ? state.stepMissedFaults?.[stepNumber - 1] || null
+      : null;
 
   return (
     <div className="page-shell px-4 py-7 sm:px-6 lg:px-8 xl:px-10 space-y-6">
@@ -148,6 +156,14 @@ export default function StepPage() {
         </div>
       </header>
 
+      {prevMissed && (
+        <MissedFaultRecapCard
+          prevStepNumber={stepNumber - 1}
+          missed={prevMissed}
+          onDismiss={() => dismissRecap(stepNumber - 1)}
+        />
+      )}
+
       {loading || !stepData ? (
         <div className="glass-card flex items-center justify-center rounded-2xl p-14">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-cyan-400/25 border-t-cyan-400" />
@@ -179,6 +195,9 @@ export default function StepPage() {
           challenge={stepData.challenge}
           passed={rec.challengePassed}
           bestScore={rec.challengeScore}
+          recoveryVerified={Boolean(rec.recoveryVerified)}
+          onRecoveryVerified={(faultId, fixId) => recordChallengeRecovery(stepNumber, faultId, fixId)}
+          onMissFault={(drill) => recordMissedFault(stepNumber, drill)}
           onPass={(score) => recordChallengePass(stepNumber, score)}
         />
       )}

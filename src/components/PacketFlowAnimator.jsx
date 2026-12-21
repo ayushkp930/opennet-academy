@@ -1,5 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Gauge, Info, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Gauge,
+  GitCompareArrows,
+  Info,
+  Pause,
+  Play,
+  RotateCcw,
+  SkipBack,
+  SkipForward,
+  Terminal,
+  XCircle,
+} from 'lucide-react';
 import { PACKET_FLOW_PRESETS } from '../data/packetFlows.js';
 
 const SPEEDS = [0.5, 1, 2];
@@ -20,6 +34,10 @@ const LEGEND = [
  */
 export default function PacketFlowAnimator({ presetId = 'osi-encapsulation', showSelector = true }) {
   const [selected, setSelected] = useState(presetId);
+  const [viewMode, setViewMode] = useState('single'); // 'single' | 'compare'
+  const [drillsModule, setDrillsModule] = useState(null);
+  const [faultId, setFaultId] = useState('mtu_blackhole');
+  const [laneStep, setLaneStep] = useState(0);
   const preset = PACKET_FLOW_PRESETS[selected] || PACKET_FLOW_PRESETS['osi-encapsulation'];
 
   const prefersReduced = useMemo(
@@ -42,13 +60,36 @@ export default function PacketFlowAnimator({ presetId = 'osi-encapsulation', sho
   }, [presetId]);
 
   useEffect(() => {
+    if (viewMode !== 'compare' || drillsModule) return undefined;
+    let alive = true;
+    import('../data/drills/faultPresets.js').then((mod) => {
+      if (alive) setDrillsModule(mod);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [viewMode, drillsModule]);
+
+  useEffect(() => {
+    setLaneStep(0);
+  }, [faultId, viewMode]);
+
+  useEffect(() => {
+    if (viewMode !== 'compare' || !playing || prefersReduced) return undefined;
+    const t = window.setInterval(() => {
+      setLaneStep((c) => (c + 1) % 4);
+    }, Math.max(600, Math.round(1700 / speed)));
+    return () => window.clearInterval(t);
+  }, [viewMode, playing, speed, prefersReduced]);
+
+  useEffect(() => {
     setStepIdx(0);
     setProgress(prefersReduced ? 1 : 0);
     lastRef.current = null;
   }, [selected, prefersReduced]);
 
   useEffect(() => {
-    if (!playing || prefersReduced) return undefined;
+    if (viewMode !== 'single' || !playing || prefersReduced) return undefined;
     let raf = 0;
     const tick = (now) => {
       if (lastRef.current === null) lastRef.current = now;
@@ -67,7 +108,7 @@ export default function PacketFlowAnimator({ presetId = 'osi-encapsulation', sho
     lastRef.current = null;
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, speed, preset.steps.length, prefersReduced]);
+  }, [viewMode, playing, speed, preset.steps.length, prefersReduced]);
 
   const step = preset.steps[stepIdx] || preset.steps[0];
   const fromNode = preset.nodes[step.from] || preset.nodes[0];
@@ -101,21 +142,63 @@ export default function PacketFlowAnimator({ presetId = 'osi-encapsulation', sho
           <p className="mt-0.5 text-xs text-[#7A808A]">{preset.subtitle}</p>
         </div>
 
-        {showSelector && (
-          <select
-            aria-label="Select packet flow preset"
-            value={selected}
-            onChange={(e) => setSelected(e.target.value)}
-            className="w-full shrink-0 rounded-full border border-white/[0.08] bg-[#1F2227] px-3.5 py-2 font-mono text-[11px] text-[#E5E7EB] focus:border-[#D9F269] focus:outline-none sm:w-auto sm:max-w-[230px]"
-          >
-            {Object.values(PACKET_FLOW_PRESETS).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </select>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-full border border-white/[0.08] bg-[#060913] p-0.5 text-[10.5px]">
+            <button
+              type="button"
+              aria-pressed={viewMode === 'single'}
+              onClick={() => setViewMode('single')}
+              className={`rounded-full px-3 py-1 font-semibold transition ${
+                viewMode === 'single' ? 'bg-white text-[#060913]' : 'text-[#94A3B8] hover:text-white'
+              }`}
+            >
+              Single
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'compare'}
+              onClick={() => setViewMode('compare')}
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-semibold transition ${
+                viewMode === 'compare' ? 'bg-[#22D3EE] text-[#060913]' : 'text-[#94A3B8] hover:text-white'
+              }`}
+            >
+              <GitCompareArrows className="h-3 w-3" />
+              Baseline vs Fault
+            </button>
+          </div>
+
+          {viewMode === 'single' && showSelector && (
+            <select
+              aria-label="Select packet flow preset"
+              value={selected}
+              onChange={(e) => setSelected(e.target.value)}
+              className="w-full shrink-0 rounded-full border border-white/[0.08] bg-[#1F2227] px-3.5 py-2 font-mono text-[11px] text-[#E5E7EB] focus:border-[#D9F269] focus:outline-none sm:w-auto sm:max-w-[210px]"
+            >
+              {Object.values(PACKET_FLOW_PRESETS).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
       </div>
+
+      {viewMode === 'compare' ? (
+        <DualLaneComparison
+          drillsModule={drillsModule}
+          faultId={faultId}
+          onChangeFault={setFaultId}
+          laneStep={laneStep}
+          onSetLaneStep={setLaneStep}
+          playing={playing}
+          setPlaying={setPlaying}
+          speed={speed}
+          setSpeed={setSpeed}
+          prefersReduced={prefersReduced}
+        />
+      ) : (
+        <>
 
       {/* MOBILE STAGE (360px–639px) */}
       <div className="terminal-grid space-y-3 p-4 sm:hidden">
@@ -395,6 +478,223 @@ export default function PacketFlowAnimator({ presetId = 'osi-encapsulation', sho
               </button>
             ))}
           </div>
+        </div>
+      </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function DualLaneComparison({
+  drillsModule,
+  faultId,
+  onChangeFault,
+  laneStep,
+  onSetLaneStep,
+  playing,
+  setPlaying,
+  speed,
+  setSpeed,
+  prefersReduced,
+}) {
+  if (!drillsModule) {
+    return (
+      <div className="flex min-h-[220px] items-center justify-center bg-[#060913] p-8 font-mono text-xs text-[#94A3B8]">
+        Loading Break-to-Learn fault presets…
+      </div>
+    );
+  }
+
+  const drill = drillsModule.FAULT_DRILLS[faultId] || drillsModule.FAULT_DRILLS.mtu_blackhole;
+  const activeCount = prefersReduced ? 4 : laneStep + 1;
+  const hopColor = (status) =>
+    status === 'pass' ? '#34D399' : status === 'retry' ? '#FBBF24' : status === 'warn' ? '#FBBF24' : '#F87171';
+
+  return (
+    <div className="bg-[#060913]">
+      {/* Fault Scenario Picker */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-[#0D1322] px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {drillsModule.DUAL_LANE_DRILL_IDS.map((id) => {
+            const d = drillsModule.FAULT_DRILLS[id];
+            const active = id === faultId;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onChangeFault(id)}
+                className={`rounded-full border px-2.5 py-1 font-mono text-[10px] font-semibold transition ${
+                  active
+                    ? 'text-[#060913]'
+                    : 'border-white/[0.08] bg-[#060913] text-[#94A3B8] hover:border-white/20 hover:text-white'
+                }`}
+                style={active ? { backgroundColor: d.color, borderColor: d.color } : undefined}
+              >
+                {d.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+        <span className="rounded-full border border-[#FBBF24]/40 bg-[#FBBF24]/12 px-2.5 py-0.5 font-mono text-[9.5px] font-bold text-[#FBBF24]">
+          {drill.severity} · {drill.category}
+        </span>
+      </div>
+
+      {/* Synchronized Dual Lanes */}
+      <div className="terminal-grid space-y-4 p-4 sm:p-5">
+        {/* Lane A: Baseline */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between font-mono text-[10.5px]">
+            <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[#34D399]">
+              <CheckCircle2 className="h-3.5 w-3.5" /> Lane A · Baseline (Healthy)
+            </span>
+            <span className="text-[#94A3B8]">Synced Hop {activeCount}/4</span>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {drill.baselineHops.map((h, i) => {
+              const reached = i < activeCount;
+              const isCurr = !prefersReduced && i === laneStep;
+              return (
+                <div
+                  key={`b-${h.node}-${i}`}
+                  className="rounded-xl border bg-[#0D1322] p-3 transition"
+                  style={{
+                    borderColor: isCurr ? '#22D3EE' : reached ? '#34D39966' : 'rgba(255,255,255,0.06)',
+                    opacity: reached ? 1 : 0.45,
+                  }}
+                >
+                  <div className="flex items-center justify-between font-mono text-[10px]">
+                    <span className="font-bold text-[#F1F5F9]">{h.node}</span>
+                    <span className="text-[#34D399] tabular-nums">+{h.tMs}ms · TTL {h.ttl}</span>
+                  </div>
+                  <div className="mt-1 inline-flex rounded bg-[#34D399]/15 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#34D399]">
+                    {h.pdu}
+                  </div>
+                  <p className="mt-1 text-[10.5px] leading-snug text-[#94A3B8]">{h.detail}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Lane B: Injected Fault */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between font-mono text-[10.5px]">
+            <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[#F87171]">
+              <XCircle className="h-3.5 w-3.5" /> Lane B · Injected Fault ({drill.shortLabel})
+            </span>
+            <span className="text-[#FBBF24]">Drops / TTL=0 / Retransmits</span>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {drill.faultHops.map((h, i) => {
+              const reached = i < activeCount;
+              const isCurr = !prefersReduced && i === laneStep;
+              const col = hopColor(h.status);
+              return (
+                <div
+                  key={`f-${h.node}-${i}`}
+                  className="rounded-xl border bg-[#0D1322] p-3 transition"
+                  style={{
+                    borderColor: isCurr ? col : reached ? `${col}77` : 'rgba(255,255,255,0.06)',
+                    opacity: reached ? 1 : 0.45,
+                  }}
+                >
+                  <div className="flex items-center justify-between font-mono text-[10px]">
+                    <span className="font-bold text-[#F1F5F9]">{h.node}</span>
+                    <span className="tabular-nums" style={{ color: col }}>+{h.tMs}ms · TTL {h.ttl}</span>
+                  </div>
+                  <div className="mt-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[9.5px] font-bold" style={{ color: col, backgroundColor: `${col}1F` }}>
+                    {(h.status === 'drop' || h.status === 'retry') && <AlertTriangle className="h-2.5 w-2.5" />}
+                    {h.pdu}
+                  </div>
+                  <p className="mt-1 text-[10.5px] leading-snug text-[#CBD5E1]">{h.detail}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Synchronized Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-white/[0.07] bg-[#0D1322] px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            aria-label="Previous hop"
+            onClick={() => { setPlaying(false); onSetLaneStep((c) => (c + 3) % 4); }}
+            className="hx-btn-ghost inline-flex h-8 w-8 items-center justify-center rounded-full"
+          >
+            <SkipBack className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={prefersReduced}
+            onClick={() => setPlaying((p) => !p)}
+            className="hx-btn-lime inline-flex h-8 items-center gap-1.5 px-3.5 text-xs"
+          >
+            {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current" />}
+            {playing ? 'Pause' : 'Play'}
+          </button>
+          <button
+            type="button"
+            aria-label="Next hop"
+            onClick={() => { setPlaying(false); onSetLaneStep((c) => (c + 1) % 4); }}
+            className="hx-btn-ghost inline-flex h-8 w-8 items-center justify-center rounded-full"
+          >
+            <SkipForward className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => { onSetLaneStep(0); if (!prefersReduced) setPlaying(true); }}
+            className="hx-btn-ghost inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs"
+          >
+            <RotateCcw className="h-3 w-3" /> Replay
+          </button>
+        </div>
+
+        <div className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[#060913] p-0.5">
+          <Gauge className="ml-2 h-3 w-3 text-[#7A808A]" />
+          {SPEEDS.map((sp) => (
+            <button
+              key={sp}
+              type="button"
+              onClick={() => setSpeed(sp)}
+              className={`rounded-full px-2.5 py-1 font-mono text-[10.5px] font-semibold transition ${
+                speed === sp ? 'bg-white text-[#060913]' : 'text-[#94A3B8] hover:text-white'
+              }`}
+            >
+              {sp}x
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Synchronized Event Log Terminal */}
+      <div className="border-t border-white/[0.07] bg-[#04060D] px-4 py-3 sm:px-5">
+        <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
+          <span className="inline-flex items-center gap-1.5">
+            <Terminal className="h-3 w-3 text-[#22D3EE]" /> Synchronized Baseline vs. Fault Log
+          </span>
+          <span className="tabular-nums">{activeCount} hops</span>
+        </div>
+        <div className="space-y-1.5 font-mono text-[10.5px] leading-relaxed">
+          {Array.from({ length: activeCount }, (_, i) => {
+            const b = drill.baselineHops[i];
+            const f = drill.faultHops[i];
+            const fCol = hopColor(f.status);
+            return (
+              <div key={i} className="grid gap-1 sm:grid-cols-2 sm:gap-3">
+                <div className="text-[#34D399]">
+                  [+{String(b.tMs).padStart(3, '0')}ms] OK · {b.node}: {b.pdu}
+                </div>
+                <div style={{ color: fCol }}>
+                  [+{String(f.tMs).padStart(3, '0')}ms] {f.status.toUpperCase()} · {f.node}: {f.pdu}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

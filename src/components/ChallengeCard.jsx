@@ -1,15 +1,38 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Lightbulb, PlayCircle, Terminal, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Lightbulb, PlayCircle, Terminal, XCircle } from 'lucide-react';
+import FixFirstDrillPanel from './drills/FixFirstDrillPanel.jsx';
 
-export default function ChallengeCard({ stepNumber, challenge, passed = false, bestScore = 0, onPass }) {
+export default function ChallengeCard({
+  stepNumber,
+  challenge,
+  passed = false,
+  bestScore = 0,
+  recoveryVerified = false,
+  onRecoveryVerified,
+  onMissFault,
+  onPass,
+}) {
   const [values, setValues] = useState({});
   const [hintShown, setHintShown] = useState(false);
   const [check, setCheck] = useState(null);
+  const [drill, setDrill] = useState(null);
+  const [localRecovered, setLocalRecovered] = useState(recoveryVerified || passed);
 
   useEffect(() => {
     setValues({});
     setHintShown(false);
     setCheck(null);
+    setLocalRecovered(recoveryVerified || passed);
+  }, [stepNumber, recoveryVerified, passed]);
+
+  useEffect(() => {
+    let alive = true;
+    import('../data/drills/faultPresets.js').then((mod) => {
+      if (alive) setDrill(mod.getDrillForStep(stepNumber));
+    });
+    return () => {
+      alive = false;
+    };
   }, [stepNumber]);
 
   if (!challenge) return null;
@@ -27,10 +50,16 @@ export default function ChallengeCard({ stepNumber, challenge, passed = false, b
       return { id: f.id, ok };
     });
     const okCount = results.filter((r) => r.ok).length;
-    const allOk = okCount === results.length;
-    const score = allOk ? (hintShown ? 85 : 100) : Math.round((okCount / Math.max(1, results.length)) * 100);
-    setCheck({ results, allOk, okCount, total: results.length, score });
-    if (allOk) onPass?.(score);
+    const allFieldsOk = okCount === results.length;
+    const recoveryOk = Boolean(localRecovered || recoveryVerified || passed);
+    const fullyPassed = allFieldsOk && recoveryOk;
+    const score = fullyPassed
+      ? hintShown
+        ? 85
+        : 100
+      : Math.round((okCount / Math.max(1, results.length)) * 100);
+    setCheck({ results, allOk: fullyPassed, allFieldsOk, recoveryOk, okCount, total: results.length, score });
+    if (fullyPassed) onPass?.(score);
   };
 
   return (
@@ -61,6 +90,17 @@ export default function ChallengeCard({ stepNumber, challenge, passed = false, b
           </pre>
         </div>
       )}
+
+      <FixFirstDrillPanel
+        stepNumber={stepNumber}
+        drill={drill}
+        recoveryVerified={localRecovered || recoveryVerified || passed}
+        onRecoveryVerified={(faultId, fixId) => {
+          setLocalRecovered(true);
+          onRecoveryVerified?.(faultId, fixId);
+        }}
+        onMissFault={(d) => onMissFault?.(d)}
+      />
 
       <form onSubmit={verify} className="space-y-4">
         {challenge.fields.map((f) => {
@@ -97,13 +137,24 @@ export default function ChallengeCard({ stepNumber, challenge, passed = false, b
 
         {check && (
           <div
-            className={`rounded-xl border p-3.5 text-xs sm:text-sm ${
-              check.allOk ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-100' : 'border-rose-400/40 bg-rose-500/10 text-rose-100'
+            className={`flex items-start gap-2 rounded-xl border p-3.5 text-xs sm:text-sm ${
+              check.allOk
+                ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-100'
+                : check.allFieldsOk && !check.recoveryOk
+                  ? 'border-[#FBBF24]/50 bg-[#FBBF24]/10 text-[#FEF3C7]'
+                  : 'border-rose-400/40 bg-rose-500/10 text-rose-100'
             }`}
           >
-            {check.allOk
-              ? `All ${check.total} checks passed! Recorded ${check.score}%${hintShown ? ' (hint used)' : ''}.`
-              : `${check.okCount}/${check.total} checks passed — adjust the highlighted input(s) and retry.`}
+            {check.allFieldsOk && !check.recoveryOk && (
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#FBBF24]" />
+            )}
+            <span>
+              {check.allOk
+                ? `All ${check.total} checks + Verify Recovery trace passed! Recorded ${check.score}%${hintShown ? ' (hint used)' : ''}.`
+                : check.allFieldsOk && !check.recoveryOk
+                  ? `Inputs correct (${check.total}/${check.total}), but Fix-First Verification is incomplete! Apply the valid remediation fix above and click "Verify Recovery" first.`
+                  : `${check.okCount}/${check.total} checks passed — adjust the highlighted input(s) and retry.`}
+            </span>
           </div>
         )}
 

@@ -109,6 +109,7 @@ export function OpenNetProvider({ children }) {
     quizAttempts: 0,
     challengePassed: false,
     challengeScore: 0,
+    recoveryVerified: false,
     completedAt: null,
   });
 
@@ -191,6 +192,62 @@ export function OpenNetProvider({ children }) {
     },
     [user?.id, showToast],
   );
+
+  const recordChallengeRecovery = useCallback(
+    (stepNumber, faultId, fixId) => {
+      setState((prev) => {
+        const cur = prev.steps[stepNumber] || emptyStep();
+        const nextRec = {
+          ...cur,
+          recoveryVerified: true,
+          recoveryFaultId: faultId,
+          recoveryFixId: fixId,
+        };
+        return {
+          ...prev,
+          streak: recordDailyActivity(prev.streak),
+          steps: { ...prev.steps, [stepNumber]: nextRec },
+        };
+      });
+      showToast('Verify Recovery trace passed! You can now verify the challenge.', 'success');
+    },
+    [showToast],
+  );
+
+  const recordMissedFault = useCallback(
+    (stepNumber, drill) => {
+      if (!drill?.id) return;
+      setState((prev) => {
+        const existing = prev.missedFaults?.[drill.id] || { count: 0 };
+        const entry = {
+          id: drill.id,
+          category: drill.recapCategory || drill.category || 'Fault Drill',
+          title: drill.recapTitle || drill.label,
+          takeaway: drill.recapTakeaway || drill.summary,
+          recapCommand: drill.recapCommand || '',
+          count: (existing.count || 0) + 1,
+          lastStep: stepNumber,
+          lastAt: new Date().toISOString(),
+        };
+        const nextDismissed = { ...(prev.dismissedRecaps || {}) };
+        delete nextDismissed[stepNumber];
+        return {
+          ...prev,
+          missedFaults: { ...(prev.missedFaults || {}), [drill.id]: entry },
+          stepMissedFaults: { ...(prev.stepMissedFaults || {}), [stepNumber]: entry },
+          dismissedRecaps: nextDismissed,
+        };
+      });
+    },
+    [],
+  );
+
+  const dismissRecap = useCallback((prevStepNumber) => {
+    setState((prev) => ({
+      ...prev,
+      dismissedRecaps: { ...(prev.dismissedRecaps || {}), [prevStepNumber]: true },
+    }));
+  }, []);
 
   const setLearnerName = useCallback((name) => {
     setState((prev) => ({ ...prev, learnerName: name }));
@@ -305,6 +362,9 @@ export function OpenNetProvider({ children }) {
       markSlideVisited,
       recordQuizAttempt,
       recordChallengePass,
+      recordChallengeRecovery,
+      recordMissedFault,
+      dismissRecap,
       setLearnerName,
       saveProfileName,
       enterGuestMode,
@@ -327,6 +387,9 @@ export function OpenNetProvider({ children }) {
       markSlideVisited,
       recordQuizAttempt,
       recordChallengePass,
+      recordChallengeRecovery,
+      recordMissedFault,
+      dismissRecap,
       setLearnerName,
       saveProfileName,
       enterGuestMode,
