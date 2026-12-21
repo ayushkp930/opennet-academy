@@ -16,6 +16,7 @@
 ![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-38BDF8?style=flat-square&logo=tailwindcss&logoColor=white)
 ![Supabase Auth & RLS](https://img.shields.io/badge/Supabase-PKCE_Auth_+_RLS-3ECF8E?style=flat-square&logo=supabase&logoColor=white)
 ![GitHub Actions](https://img.shields.io/badge/Deploy-GitHub_Pages_CI%2FCD-2088FF?style=flat-square&logo=githubactions&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-D9F269?style=flat-square)](./LICENSE)
 
 <br />
 
@@ -233,6 +234,12 @@ opennet-academy/
     ├── services/                     # authService.js (PKCE) & syncService.js
     └── utils/                        # progress.js, streak.js, subnet.js, crypto.js
 ```
+
+---
+
+## 📄 License
+
+This project is licensed under the **[MIT License](./LICENSE)** — free to use, learn from, modify, and share.
 
 ---
 
