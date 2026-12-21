@@ -17,12 +17,14 @@ import {
 } from 'lucide-react';
 import { useOpenNet } from '../context/OpenNetContext.jsx';
 import {
+  getLoginCooldownRemainingSec,
   sendPasswordReset,
   signInWithGitHub,
+  signInWithGoogle,
   signInWithMagicLink,
   signInWithPassword,
   signUpWithPassword,
-} from '../services/authService.js';
+} from '../lib/auth.js';
 import { TOTAL_QUIZ_QUESTIONS, TOTAL_SLIDES, TOTAL_STEPS } from '../data/stepRegistry.js';
 import NetworkCanvas from '../components/NetworkCanvas.jsx';
 
@@ -240,20 +242,40 @@ export default function LoginPage() {
               </div>
 
               <div className="space-y-4 px-6 py-5">
-                {/* GitHub OAuth Button */}
-                <button
-                  type="button"
-                  disabled={busy || !cloudEnabled}
-                  onClick={async () => {
-                    setBusy(true);
-                    const { error } = await signInWithGitHub();
-                    if (error) showToast(error.message, 'warning');
-                    setBusy(false);
-                  }}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/[0.12] bg-[#1F2227] px-4 py-2.5 text-sm font-semibold text-white transition hover:border-white/25 hover:bg-[#262A31] disabled:opacity-45"
-                >
-                  <Github className="h-4 w-4" /> Continue with GitHub (PKCE)
-                </button>
+                {/* OAuth Providers: Google + GitHub (PKCE) */}
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    disabled={busy || !cloudEnabled}
+                    onClick={async () => {
+                      setBusy(true);
+                      const { error } = await signInWithGoogle();
+                      if (error) showToast(error.message, 'warning');
+                      setBusy(false);
+                    }}
+                    className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-slate-400/20 bg-white px-3 py-2 text-xs font-bold text-[#070D19] transition hover:bg-slate-100 disabled:opacity-45"
+                  >
+                    <span>G</span> Continue with Google
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || !cloudEnabled}
+                    onClick={async () => {
+                      setBusy(true);
+                      const { error } = await signInWithGitHub();
+                      if (error) showToast(error.message, 'warning');
+                      setBusy(false);
+                    }}
+                    className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-white/[0.12] bg-[#131F38] px-3 py-2 text-xs font-semibold text-white transition hover:border-white/25 disabled:opacity-45"
+                  >
+                    <Github className="h-4 w-4" /> GitHub (PKCE)
+                  </button>
+                </div>
+                {getLoginCooldownRemainingSec() > 0 && (
+                  <p role="alert" className="rounded-lg border border-[#FBBF24]/40 bg-[#FBBF24]/10 px-3 py-2 font-mono text-[11px] text-[#FEF3C7]">
+                    Login temporarily throttled — wait {getLoginCooldownRemainingSec()}s before retrying.
+                  </p>
+                )}
 
                 <div className="flex items-center gap-3 text-[11px] font-mono uppercase tracking-wider text-[#6E737D]">
                   <span className="h-px flex-1 bg-white/[0.08]" />

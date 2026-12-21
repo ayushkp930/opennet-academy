@@ -8,16 +8,20 @@ import {
 import { getMasterProgress, isStepComplete, QUIZ_PASS_THRESHOLD } from '../utils/progress.js';
 import { createMasterCertificateRecord } from '../utils/certificateService.js';
 import { recordDailyActivity } from '../utils/streak.js';
+import { sanitizeLearnerName, sanitizeTextInput } from '../utils/sanitize.js';
 import {
+  clearSessionMarkers,
   getCurrentUser,
+  isSessionExpired14d,
   isSupabaseConfigured,
   onAuthStateChange,
   signOutAllDevices as authSignOutAll,
   signOutLocal as authSignOutLocal,
   updateProfileName,
-} from '../services/authService.js';
+} from '../lib/auth.js';
 import {
   fetchCloudProgress,
+  mergeGuestAndCloudSteps,
   persistMasterCertificate,
   pushStepProgress,
 } from '../services/syncService.js';
@@ -32,6 +36,7 @@ export function OpenNetProvider({ children }) {
   const [syncStatus, setSyncStatus] = useState(isSupabaseConfigured() ? 'signed_out' : 'local');
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toast, setToast] = useState(null);
 
@@ -51,7 +56,20 @@ export function OpenNetProvider({ children }) {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Hydrate Supabase session (PKCE auto-exchange via SDK)
+  const checkSessionExpiry = useCallback(async () => {
+    if (!cloudEnabled || !user?.id) return false;
+    if (!isSessionExpired14d()) return false;
+    await authSignOutLocal();
+    clearSessionMarkers();
+    setUser(null);
+    setPasswordRecovery(false);
+    setSyncStatus('signed_out');
+    setSessionExpired(true);
+    showToast('Your 14-day session expired. Please sign in again to continue syncing.', 'warning');
+    return true;
+  }, [cloudEnabled, user?.id, showToast]);
+
+  // Hydrate Supabase session (PKCE auto-exchange via SDK) + enforce 14-day hard expiry
   useEffect(() => {
     if (!cloudEnabled) {
       setAuthLoading(false);
@@ -59,8 +77,17 @@ export function OpenNetProvider({ children }) {
       return undefined;
     }
     let mounted = true;
-    getCurrentUser().then((u) => {
+    getCurrentUser().then(async (u) => {
       if (!mounted) return;
+      if (u && isSessionExpired14d()) {
+        await authSignOutLocal();
+        clearSessionMarkers();
+        setUser(null);
+        setSessionExpired(true);
+        setSyncStatus('signed_out');
+        setAuthLoading(false);
+        return;
+      }
       setUser(u);
       setAuthLoading(false);
       if (u) setSyncStatus('syncing');
@@ -68,14 +95,21 @@ export function OpenNetProvider({ children }) {
     const { data } = onAuthStateChange((event, session) => {
       if (!mounted) return;
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
+      if (event === 'SIGNED_IN' && session?.user) setSessionExpired(false);
       setUser(session?.user || null);
       if (!session?.user) setSyncStatus('signed_out');
     });
+    const onFocus = () => { checkSessionExpiry(); };
+    const onVis = () => { if (document.visibilityState === 'visible') checkSessionExpiry(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
     return () => {
       mounted = false;
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
       data?.subscription?.unsubscribe?.();
     };
-  }, [cloudEnabled]);
+  }, [cloudEnabled, checkSessionExpiry]);
 
   useEffect(() => {
     if (!cloudEnabled || !user?.id) return undefined;
@@ -84,13 +118,20 @@ export function OpenNetProvider({ children }) {
     fetchCloudProgress(user.id).then((cloud) => {
       if (!active) return;
       if (cloud) {
-        const metaName = String(user.user_metadata?.full_name || '').trim();
-        setState((prev) => ({
-          ...prev,
-          learnerName: prev.learnerName || metaName || '',
-          steps: { ...prev.steps, ...cloud.steps },
-          masterCertificate: cloud.certificate || prev.masterCertificate,
-        }));
+        const metaName = sanitizeLearnerName(cloud.displayName || user.user_metadata?.full_name || '');
+        setState((prev) => {
+          const { merged, toPush } = mergeGuestAndCloudSteps(prev.steps, cloud.steps);
+          toPush.forEach((stepNum) => {
+            pushStepProgress(user.id, stepNum, merged[stepNum]).catch(() => {});
+          });
+          return {
+            ...prev,
+            guestMode: false,
+            learnerName: prev.learnerName || metaName || '',
+            steps: merged,
+            masterCertificate: cloud.certificate || prev.masterCertificate,
+          };
+        });
         setLastSyncedAt(cloud.syncedAt);
         setSyncStatus('synced');
       } else {
@@ -266,9 +307,9 @@ export function OpenNetProvider({ children }) {
         postmortems: {
           ...(prev.postmortems || {}),
           [stepNumber]: {
-            impact: String(postmortem.impact || '').trim(),
-            rootCause: String(postmortem.rootCause || '').trim(),
-            prevention: String(postmortem.prevention || '').trim(),
+            impact: sanitizeTextInput(postmortem.impact || '', 280),
+            rootCause: sanitizeTextInput(postmortem.rootCause || '', 280),
+            prevention: sanitizeTextInput(postmortem.prevention || '', 280),
             savedAt: new Date().toISOString(),
           },
         },
@@ -284,9 +325,9 @@ export function OpenNetProvider({ children }) {
 
   const saveProfileName = useCallback(
     async (rawName) => {
-      const clean = String(rawName || '').trim();
+      const clean = sanitizeLearnerName(rawName);
       if (clean.length < 2) {
-        showToast('Enter your full name (at least 2 characters).', 'warning');
+        showToast('Enter your full name (at least 2 valid characters).', 'warning');
         return false;
       }
       setState((prev) => ({ ...prev, learnerName: clean }));
@@ -315,9 +356,9 @@ export function OpenNetProvider({ children }) {
         showToast(`Complete all ${mp.totalSteps}/${mp.totalSteps} steps, quizzes (≥80%), and challenges first.`, 'warning');
         return null;
       }
-      const name = String(holderNameInput || state.learnerName || '').trim();
+      const name = sanitizeLearnerName(holderNameInput || state.learnerName || '');
       if (name.length < 2) {
-        showToast('Enter your full name (at least 2 characters).', 'warning');
+        showToast('Enter your full name (at least 2 valid characters).', 'warning');
         return null;
       }
       const source = cloudEnabled && user?.id ? 'cloud' : 'local';
@@ -384,6 +425,9 @@ export function OpenNetProvider({ children }) {
       lastSyncedAt,
       passwordRecovery,
       setPasswordRecovery,
+      sessionExpired,
+      setSessionExpired,
+      checkSessionExpiry,
       drawerOpen,
       setDrawerOpen,
       toast,
@@ -412,6 +456,8 @@ export function OpenNetProvider({ children }) {
       syncStatus,
       lastSyncedAt,
       passwordRecovery,
+      sessionExpired,
+      checkSessionExpiry,
       drawerOpen,
       toast,
       showToast,

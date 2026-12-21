@@ -26,14 +26,16 @@ import { getMasterProgress } from '../utils/progress.js';
 import { getEffectiveStreak } from '../utils/streak.js';
 import { TOTAL_STEPS } from '../data/stepRegistry.js';
 import {
+  getSessionRemainingDays,
   listMfaFactors,
   sendPasswordReset,
   signInWithGitHub,
+  signInWithGoogle,
   signInWithMagicLink,
   signInWithPassword,
   signUpWithPassword,
   updatePassword,
-} from '../services/authService.js';
+} from '../lib/auth.js';
 import ProgressRing from '../components/ProgressRing.jsx';
 import CertificateCard from '../components/CertificateCard.jsx';
 
@@ -270,15 +272,18 @@ export default function AccountPage() {
 
           {user ? (
             <div className="space-y-4">
-              <div className="rounded-xl border border-slate-800 bg-slate-950/65 p-4 text-sm">
+              <div className="rounded-xl border border-slate-400/15 bg-[#070D19]/75 p-4 text-sm">
                 <div className="font-semibold text-white">{state.learnerName || user.user_metadata?.full_name || user.email}</div>
-                <div className="mt-0.5 text-xs text-slate-400">{user.email}</div>
-                <div className="mt-2 flex flex-wrap gap-1.5">
+                <div className="mt-0.5 text-xs text-[#94A3B8]">{user.email}</div>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   {(user.identities || []).map((i) => (
-                    <span key={i.id} className="rounded border border-cyan-400/30 bg-cyan-400/10 px-2 py-0.5 font-mono text-[10px] uppercase text-cyan-200">
+                    <span key={i.id} className="rounded border border-[#22D3EE]/30 bg-[#22D3EE]/10 px-2 py-0.5 font-mono text-[10px] uppercase text-[#22D3EE]">
                       {i.provider}
                     </span>
                   ))}
+                  <span className="rounded border border-[#34D399]/30 bg-[#34D399]/10 px-2 py-0.5 font-mono text-[10px] text-[#34D399]">
+                    14d Session · {getSessionRemainingDays()}d left
+                  </span>
                 </div>
               </div>
 
@@ -365,19 +370,34 @@ export default function AccountPage() {
                 </Link>
               </div>
 
-              <button
-                type="button"
-                disabled={busy || !cloudEnabled}
-                onClick={async () => {
-                  setBusy(true);
-                  const { error } = await signInWithGitHub();
-                  if (error) showToast(error.message, 'warning');
-                  setBusy(false);
-                }}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-600 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-45"
-              >
-                <Github className="h-4 w-4" /> Continue with GitHub (PKCE)
-              </button>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={busy || !cloudEnabled}
+                  onClick={async () => {
+                    setBusy(true);
+                    const { error } = await signInWithGoogle();
+                    if (error) showToast(error.message, 'warning');
+                    setBusy(false);
+                  }}
+                  className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#070D19] disabled:opacity-45"
+                >
+                  Continue with Google
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || !cloudEnabled}
+                  onClick={async () => {
+                    setBusy(true);
+                    const { error } = await signInWithGitHub();
+                    if (error) showToast(error.message, 'warning');
+                    setBusy(false);
+                  }}
+                  className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-slate-400/20 bg-[#131F38] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-45"
+                >
+                  <Github className="h-4 w-4" /> GitHub (PKCE)
+                </button>
+              </div>
 
               <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.08] bg-[#0D0E10] p-1">
                 {[

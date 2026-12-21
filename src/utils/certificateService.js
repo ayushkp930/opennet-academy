@@ -1,6 +1,7 @@
 import { sha256Hex } from './crypto.js';
-import { isSupabaseConfigured } from '../services/authService.js';
+import { isSupabaseConfigured } from '../lib/auth.js';
 import { lookupCloudCertificate } from '../services/syncService.js';
+import { sanitizeLearnerName } from './sanitize.js';
 
 export function generateMasterCertId() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -27,9 +28,9 @@ export async function createMasterCertificateRecord({
 }) {
   const id = generateMasterCertId();
   const issuedAt = new Date().toISOString();
-  const cleanName = String(holderName || '').trim();
+  const cleanName = sanitizeLearnerName(holderName);
   if (cleanName.length < 2) {
-    throw new Error('Enter your full name (at least 2 characters) before generating a certificate.');
+    throw new Error('Enter your full name (at least 2 valid characters) before generating a certificate.');
   }
   const canonical = JSON.stringify({
     id,

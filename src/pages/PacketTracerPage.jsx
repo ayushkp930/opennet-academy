@@ -26,6 +26,7 @@ import {
   STARTER_TOPOLOGIES,
 } from '../data/tracerTopologies.js';
 import { tracePacket } from '../utils/tracerEngine.js';
+import { safeJsonParse, validateTopologyJson } from '../utils/sanitize.js';
 
 const DEV_ICON = {
   pc: Laptop,
@@ -220,22 +221,30 @@ export default function PacketTracerPage() {
     URL.revokeObjectURL(url);
   };
 
+  const [importError, setImportError] = useState('');
   const importJson = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    if (f.size > 250000) {
+      setImportError('File too large (max 250 KB).');
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result));
-        if (Array.isArray(parsed.nodes) && Array.isArray(parsed.links)) {
-          setTopology(parsed);
-          setSelectedNodeId(null);
-          setSelectedLinkId(null);
-          setSrcId(parsed.nodes[0]?.id || '');
-          setDstId(parsed.nodes[parsed.nodes.length - 1]?.id || '');
-          setTraceResult(null);
-        }
-      } catch {}
+        const parsed = safeJsonParse(String(reader.result));
+        const safeTopo = validateTopologyJson(parsed);
+        setTopology(safeTopo);
+        setSelectedNodeId(null);
+        setSelectedLinkId(null);
+        setSrcId(safeTopo.nodes[0]?.id || '');
+        setDstId(safeTopo.nodes[safeTopo.nodes.length - 1]?.id || '');
+        setTraceResult(null);
+        setImportError('');
+      } catch (err) {
+        setImportError(err?.message || 'Invalid topology JSON.');
+      }
     };
     reader.readAsText(f);
     e.target.value = '';
@@ -273,6 +282,12 @@ export default function PacketTracerPage() {
             <input ref={fileRef} type="file" accept="application/json" onChange={importJson} className="hidden" />
           </div>
         </div>
+
+        {importError && (
+          <div role="alert" className="rounded-lg border border-[#F87171]/45 bg-[#F87171]/10 px-3 py-2 font-mono text-[11px] text-[#FCA5A5]">
+            Import rejected: {importError}
+          </div>
+        )}
 
         {/* 4 Starter Topologies */}
         <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-400/15 pt-3">

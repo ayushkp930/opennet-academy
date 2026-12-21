@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, FileText, GitCompare, Save } from 'lucide-react';
+import { sanitizeTextInput } from '../../utils/sanitize.js';
 
 /**
  * AttemptDiffViewer + Compact 3-Line Postmortem Builder.
@@ -31,7 +32,11 @@ export default function AttemptDiffViewer({
   const handleSave = (e) => {
     e.preventDefault();
     if (!impact.trim() && !rootCause.trim() && !prevention.trim()) return;
-    onSavePostmortem?.({ impact, rootCause, prevention });
+    onSavePostmortem?.({
+      impact: sanitizeTextInput(impact, 280),
+      rootCause: sanitizeTextInput(rootCause, 280),
+      prevention: sanitizeTextInput(prevention, 280),
+    });
     setJustSaved(true);
     setTimeout(() => setJustSaved(false), 2000);
   };
