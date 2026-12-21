@@ -7,7 +7,7 @@
 --   Supabase Dashboard → Authentication → Sessions:
 --     • Time-box user sessions: 336 hours (14 days = 1,209,600 seconds)
 --     • Optional inactivity timeout: 72 hours
---     • Enable Email provider (Password + 6-digit OTP via `{{ .Token }}` in Email Templates) under Authentication → Providers; leave Google/GitHub OFF
+--     • Enable Email provider (Passwordless Magic Link + 6-digit OTP via `{{ .ConfirmationURL }}` + `{{ .Token }}`) under Authentication → Providers; leave Google/GitHub OFF
 --
 -- SECURITY DESIGN:
 --   • RLS enabled on every public table (`profiles`, `step_progress`, `certificates`).
@@ -110,7 +110,8 @@ create table if not exists public.certificates (
   revoked boolean not null default false
 );
 
-create index if not exists idx_certificates_user on public.certificates (user_id);
+-- Note: unique (user_id) already creates an index, so no duplicate idx_certificates_user needed.
+drop index if exists public.idx_certificates_user;
 
 alter table public.certificates enable row level security;
 revoke all on public.certificates from anon, authenticated;
@@ -247,3 +248,6 @@ drop trigger if exists trg_step_progress_touch on public.step_progress;
 create trigger trg_step_progress_touch
   before update on public.step_progress
   for each row execute function public.touch_updated_at();
+
+-- 7. HARDEN LEGACY / HELPER FUNCTIONS (applied to live project)
+revoke execute on function public.rls_auto_enable() from public, anon, authenticated;

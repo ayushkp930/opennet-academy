@@ -1,4 +1,4 @@
-import { supabase } from '../lib/auth.js';
+import { supabase } from '../lib/supabase.js';
 import { sanitizeLearnerName, sanitizeTextInput } from '../utils/sanitize.js';
 
 /**
@@ -74,7 +74,11 @@ export async function fetchCloudProgress(userId) {
   try {
     const [stepsRes, certRes, profileRes] = await Promise.all([
       supabase.from('step_progress').select('*').eq('user_id', userId),
-      supabase.from('master_certificates').select('*').eq('user_id', userId).maybeSingle(),
+      supabase
+        .from('certificates')
+        .select('cert_id, holder_name, overall_score, steps_completed, sha256_hash, issued_at, revoked')
+        .eq('user_id', userId)
+        .maybeSingle(),
       supabase.from('profiles').select('display_name').eq('id', userId).maybeSingle(),
     ]);
 
@@ -93,7 +97,7 @@ export async function fetchCloudProgress(userId) {
 
     const certificate = certRes.data
       ? {
-          id: certRes.data.id || certRes.data.cert_id,
+          id: certRes.data.cert_id,
           holderName: certRes.data.holder_name,
           overallScore: certRes.data.overall_score,
           stepsCompleted: certRes.data.steps_completed,
@@ -109,6 +113,15 @@ export async function fetchCloudProgress(userId) {
   } catch {
     return null;
   }
+}
+
+export async function upsertProfileName(userId, rawName) {
+  if (!supabase || !userId) return { error: null };
+  const cleanName = sanitizeLearnerName(rawName);
+  return supabase.from('profiles').upsert(
+    { id: userId, display_name: cleanName },
+    { onConflict: 'id' },
+  );
 }
 
 export async function pushStepProgress(userId, stepNumber, rec) {
@@ -130,72 +143,52 @@ export async function pushStepProgress(userId, stepNumber, rec) {
 }
 
 /**
- * Prefers server-validated SECURITY DEFINER RPC (`issue_master_certificate`) from security_rls.sql.
- * Falls back cleanly to `master_certificates` table if older schema is deployed.
+ * Mints a verified Master Certificate strictly through the server-validated
+ * SECURITY DEFINER RPC `public.issue_master_certificate(...)`, which checks all
+ * 30/30 steps completed (slides + quiz >= 80% + challenge) in Postgres.
  */
 export async function persistMasterCertificate(userId, cert) {
-  if (!supabase || !userId) return { data: null, error: new Error('Supabase not connected.') };
+  if (!supabase || !userId) return { data: null, error: new Error('Sign in to issue a verified Master Certificate.') };
   const cleanName = sanitizeLearnerName(cert.holderName);
 
-  const rpcRes = await supabase.rpc('issue_master_certificate', {
+  const { data, error } = await supabase.rpc('issue_master_certificate', {
     p_holder_name: cleanName,
     p_cert_id: cert.id,
     p_sha256: cert.sha256Hash,
   });
 
-  if (!rpcRes.error && Array.isArray(rpcRes.data) && rpcRes.data[0]) {
-    const row = rpcRes.data[0];
-    return {
-      data: {
-        id: row.cert_id,
-        holder_name: row.holder_name,
-        overall_score: row.overall_score,
-        steps_completed: row.steps_completed,
-        sha256_hash: row.sha256_hash,
-        issued_at: row.issued_at,
-      },
-      error: null,
-    };
-  }
+  if (error) return { data: null, error };
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) return { data: null, error: new Error('Certificate minting returned no record.') };
 
-  return supabase
-    .from('master_certificates')
-    .insert({
-      id: cert.id,
-      user_id: userId,
-      holder_name: cleanName,
-      overall_score: cert.overallScore,
-      steps_completed: cert.stepsCompleted,
-      sha256_hash: cert.sha256Hash,
-      issued_at: cert.issuedAt,
-    })
-    .select()
-    .single();
+  return {
+    data: {
+      id: row.cert_id,
+      holder_name: row.holder_name,
+      overall_score: row.overall_score,
+      steps_completed: row.steps_completed,
+      sha256_hash: row.sha256_hash,
+      issued_at: row.issued_at,
+    },
+    error: null,
+  };
 }
 
 /**
- * Prefers exact-ID RPC `verify_certificate_by_id` (zero enumeration / zero PII exposure).
- * Falls back cleanly to `certificate_verifications` if older schema is deployed.
+ * Public non-PII exact-ID verification via `public.verify_certificate_by_id`.
+ * Never enumerates users, emails, or full certificate lists.
  */
 export async function lookupCloudCertificate(certId) {
   if (!supabase) return { status: 'offline', certificate: null };
   const normalized = sanitizeTextInput(certId, 32).toUpperCase().replace(/[^A-Z0-9-]/g, '');
   if (!normalized) return { status: 'not_found', id: '', certificate: null };
 
-  const rpcRes = await supabase.rpc('verify_certificate_by_id', { p_cert_id: normalized });
-  let data = null;
-  if (!rpcRes.error && Array.isArray(rpcRes.data)) {
-    data = rpcRes.data[0] || null;
-  } else {
-    const { data: row, error } = await supabase
-      .from('certificate_verifications')
-      .select('cert_id, holder_name, overall_score, steps_completed, sha256_hash, issued_at, revoked')
-      .eq('cert_id', normalized)
-      .maybeSingle();
-    if (error) return { status: 'error', id: normalized, error: error.message, certificate: null };
-    data = row;
-  }
+  const { data: rows, error } = await supabase.rpc('verify_certificate_by_id', {
+    p_cert_id: normalized,
+  });
+  if (error) return { status: 'error', id: normalized, error: error.message, certificate: null };
 
+  const data = Array.isArray(rows) ? rows[0] || null : rows || null;
   if (!data) return { status: 'not_found', id: normalized, certificate: null };
   if (data.revoked) return { status: 'revoked', id: normalized, certificate: null };
 

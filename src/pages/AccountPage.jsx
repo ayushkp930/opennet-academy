@@ -1,19 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
+  ArrowLeft,
   Award,
   CheckCircle2,
-  Eye,
-  EyeOff,
+  Cloud,
+  CloudOff,
   Flame,
-  KeyRound,
   Lock,
   LogIn,
   LogOut,
+  Mail,
+  RefreshCw,
   Save,
   Shield,
+  ShieldAlert,
+  ShieldCheck,
   Trash2,
-  UserPlus,
   UserRound,
 } from 'lucide-react';
 import { useOpenNet } from '../context/OpenNetContext.jsx';
@@ -21,11 +25,13 @@ import { getMasterProgress } from '../utils/progress.js';
 import { getEffectiveStreak } from '../utils/streak.js';
 import { TOTAL_STEPS } from '../data/stepRegistry.js';
 import {
-  changeAccountPassword,
   getLoginCooldownRemainingSec,
   getSessionRemainingDays,
-  loginWithUsername,
-  registerAccount,
+  OTP_RESEND_COOLDOWN_SEC,
+  sanitizeOtpCode,
+  sendEmailSignInLinkAndOtp,
+  validateEmail,
+  verifyEmailOtpCode,
 } from '../lib/auth.js';
 import ProgressRing from '../components/ProgressRing.jsx';
 import CertificateCard from '../components/CertificateCard.jsx';
@@ -34,26 +40,26 @@ export default function AccountPage() {
   const {
     state,
     user,
+    authLoading,
+    cloudEnabled,
+    syncStatus,
     setLearnerName,
     saveProfileName,
-    completeLogin,
     issueMasterCertificate,
     signOutLocal,
+    signOutAll,
     clearDrafts,
     showToast,
   } = useOpenNet();
 
-  const [authTab, setAuthTab] = useState('signin'); // 'signin' | 'signup'
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [newPass, setNewPass] = useState('');
-  const [confirmPass, setConfirmPass] = useState('');
-  const [showPass, setShowPass] = useState(false);
-  const [showNewPass, setShowNewPass] = useState(false);
+  const [step, setStep] = useState('email'); // 'email' | 'verify'
+  const [email, setEmail] = useState('');
+  const [otp, setOtp] = useState('');
+  const [inlineError, setInlineError] = useState('');
+  const [resendIn, setResendIn] = useState(0);
   const [holderName, setHolderName] = useState(state.learnerName || '');
   const [busy, setBusy] = useState(false);
   const [savingName, setSavingName] = useState(false);
-  const [savingPass, setSavingPass] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
 
   const mp = useMemo(() => getMasterProgress(state), [state]);
@@ -61,8 +67,14 @@ export default function AccountPage() {
   const cooldown = getLoginCooldownRemainingSec();
 
   useEffect(() => {
-    setHolderName(state.learnerName || '');
-  }, [state.learnerName, user?.id]);
+    setHolderName((cur) => (cur ? cur : state.learnerName || ''));
+  }, [state.learnerName]);
+
+  useEffect(() => {
+    if (resendIn <= 0) return undefined;
+    const t = setTimeout(() => setResendIn((v) => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
 
   const handleSaveName = async (e) => {
     e?.preventDefault?.();
@@ -77,50 +89,50 @@ export default function AccountPage() {
     setSavingName(false);
   };
 
-  const handleSavePassword = async (e) => {
-    e.preventDefault();
-    if (!user?.id) return;
-    if (newPass.length < 8) {
-      showToast('Use at least 8 characters for your password.', 'warning');
+  const handleSend = async (e) => {
+    e?.preventDefault?.();
+    setInlineError('');
+    const check = validateEmail(email);
+    if (!check.ok) {
+      setInlineError(check.error);
       return;
     }
-    if (newPass !== confirmPass) {
-      showToast('Passwords do not match.', 'warning');
-      return;
-    }
-    setSavingPass(true);
-    const { error } = await changeAccountPassword(user.id, newPass);
-    setSavingPass(false);
-    if (error) showToast(error.message, 'warning');
-    else {
-      showToast('Password updated! Your new password is active.', 'success');
-      setNewPass('');
-      setConfirmPass('');
+    setBusy(true);
+    try {
+      const { error } = await sendEmailSignInLinkAndOtp(check.email);
+      if (error) {
+        setInlineError(error.message);
+        showToast(error.message, 'warning');
+      } else {
+        setEmail(check.email);
+        setOtp('');
+        setStep('verify');
+        setResendIn(OTP_RESEND_COOLDOWN_SEC);
+        showToast('Magic Link & 6-digit code sent — check your inbox.', 'success');
+      }
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleAuthSubmit = async (e) => {
+  const handleVerify = async (e) => {
     e.preventDefault();
+    setInlineError('');
+    const clean = sanitizeOtpCode(otp);
+    if (clean.length !== 6) {
+      setInlineError('Enter all 6 digits from your verification email.');
+      return;
+    }
     setBusy(true);
     try {
-      if (authTab === 'signup') {
-        const { user: nextUser, error } = await registerAccount(username, password);
-        if (error) showToast(error.message, 'warning');
-        else {
-          completeLogin(nextUser);
-          setUsername('');
-          setPassword('');
-          showToast(`Account created! Signed in as @${nextUser.username}.`, 'success');
-        }
-      } else {
-        const { user: nextUser, error } = await loginWithUsername(username, password);
-        if (error) showToast(error.message, 'warning');
-        else {
-          completeLogin(nextUser);
-          setUsername('');
-          setPassword('');
-          showToast(`Signed in as @${nextUser.username}.`, 'success');
-        }
+      const { data, error } = await verifyEmailOtpCode(email, clean);
+      if (error) {
+        setInlineError(error.message);
+        showToast(error.message, 'warning');
+      } else if (data?.user) {
+        setStep('email');
+        setOtp('');
+        showToast('Signed in! Syncing your progress…', 'success');
       }
     } finally {
       setBusy(false);
@@ -194,7 +206,7 @@ export default function AccountPage() {
               Display Name &amp; Certificate Full Name
             </label>
             <p className="mt-0.5 text-xs text-[#94A3B8]">
-              Type the exact name you want printed on your Master Certificate.
+              Type the exact name you want printed on your Master Certificate (never auto-filled from your email).
             </p>
             <input
               id="profile-cert-name"
@@ -226,22 +238,19 @@ export default function AccountPage() {
           <div className="flex items-center justify-between gap-2">
             <h1 className="text-xl font-extrabold text-white">Account</h1>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 font-mono text-[10.5px] text-slate-300">
-              <span
-                aria-hidden="true"
-                className={`h-1.5 w-1.5 rounded-full ${user ? 'bg-[#34D399]' : 'bg-[#FBBF24]'}`}
-              />
-              {user ? `@${user.username}` : 'Signed out'}
+              {user ? <Cloud className="h-3.5 w-3.5 text-emerald-400" /> : <CloudOff className="h-3.5 w-3.5 text-cyan-300" />}
+              {authLoading ? 'Loading…' : user ? syncStatus : state.guestMode ? 'Guest' : 'Signed out'}
             </span>
           </div>
 
           {user ? (
             <div className="space-y-4">
               <div className="rounded-xl border border-slate-400/15 bg-[#070D19]/75 p-4 text-sm">
-                <div className="font-semibold text-white">{state.learnerName || `@${user.username}`}</div>
-                <div className="mt-0.5 font-mono text-xs text-[#94A3B8]">@{user.username}</div>
+                <div className="font-semibold text-white">{state.learnerName || 'Learner'}</div>
+                <div className="mt-0.5 break-all text-xs text-[#94A3B8]">{user.email}</div>
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <span className="rounded border border-[#22D3EE]/30 bg-[#22D3EE]/10 px-2 py-0.5 font-mono text-[10px] text-[#22D3EE]">
-                    UNIQUE ACCOUNT
+                  <span className="rounded border border-[#22D3EE]/30 bg-[#22D3EE]/10 px-2 py-0.5 font-mono text-[10px] uppercase text-[#22D3EE]">
+                    Passwordless Email
                   </span>
                   <span className="rounded border border-[#34D399]/30 bg-[#34D399]/10 px-2 py-0.5 font-mono text-[10px] text-[#34D399]">
                     14d Session · {getSessionRemainingDays()}d left
@@ -249,152 +258,126 @@ export default function AccountPage() {
                 </div>
               </div>
 
-              <form
-                onSubmit={handleSavePassword}
-                className="rounded-xl border border-slate-800 bg-slate-950/55 p-4 space-y-2.5"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
-                    <KeyRound className="h-3.5 w-3.5" />
-                    Change Password
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowNewPass((v) => !v)}
-                    className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-white"
-                  >
-                    {showNewPass ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                    {showNewPass ? 'Hide' : 'Show'}
-                  </button>
-                </div>
-                <p className="text-[11px] text-slate-400">
-                  Must be at least 8 characters, different from your username, and unique from other accounts.
-                </p>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <input
-                    type={showNewPass ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    value={newPass}
-                    onChange={(e) => setNewPass(e.target.value)}
-                    placeholder="New password (min 8)"
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#D9F269] focus:outline-none"
-                  />
-                  <input
-                    type={showNewPass ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    value={confirmPass}
-                    onChange={(e) => setConfirmPass(e.target.value)}
-                    placeholder="Confirm password"
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#D9F269] focus:outline-none"
-                  />
-                </div>
+              <div className="flex flex-wrap gap-2">
                 <button
-                  type="submit"
-                  disabled={savingPass || !newPass}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-45"
+                  type="button"
+                  onClick={signOutLocal}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-slate-500"
                 >
-                  <KeyRound className="h-3.5 w-3.5" />
-                  {savingPass ? 'Saving…' : 'Update Password'}
+                  <LogOut className="h-3.5 w-3.5" /> Sign out
                 </button>
-              </form>
-
-              <button
-                type="button"
-                onClick={signOutLocal}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-slate-500"
-              >
-                <LogOut className="h-3.5 w-3.5" /> Sign out
-              </button>
+                <button
+                  type="button"
+                  onClick={signOutAll}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-200 hover:border-rose-400/70"
+                >
+                  <ShieldAlert className="h-3.5 w-3.5" /> Sign out all devices
+                </button>
+              </div>
             </div>
           ) : (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-slate-400">Sign in or create your unique username &amp; password.</span>
+                <span className="text-xs text-slate-400">
+                  {state.guestMode
+                    ? 'Guest Mode active — sign in to sync progress across devices.'
+                    : 'Sign in with a Magic Link or 6-digit Email OTP.'}
+                </span>
                 <Link
                   to="/login"
-                  className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#D9F269] hover:underline"
+                  className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-semibold text-[#D9F269] hover:underline"
                 >
-                  <LogIn className="h-3 w-3" /> Full Login Page
+                  <LogIn className="h-3 w-3" /> Full Login
                 </Link>
               </div>
 
-              {cooldown > 0 && (
-                <p
+              {(cooldown > 0 || inlineError) && (
+                <div
                   role="alert"
-                  className="rounded-lg border border-[#FBBF24]/40 bg-[#FBBF24]/10 px-3 py-2 font-mono text-[11px] text-[#FEF3C7]"
+                  className="flex items-start gap-2 rounded-xl border border-[#FBBF24]/40 bg-[#FBBF24]/10 p-2.5 text-xs text-[#FEF3C7]"
                 >
-                  Login throttled — wait {cooldown}s before retrying.
-                </p>
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FBBF24]" />
+                  <span>{inlineError || `Throttled — wait ${cooldown}s before retrying.`}</span>
+                </div>
               )}
 
-              <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-[#070D19] p-1">
-                {[
-                  ['signin', 'Sign In'],
-                  ['signup', 'Create Account'],
-                ].map(([id, lbl]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={authTab === id}
-                    onClick={() => setAuthTab(id)}
-                    className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
-                      authTab === id ? 'bg-[#D9F269] text-[#070D19]' : 'text-[#9CA3AF] hover:text-white'
-                    }`}
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
-
-              <form onSubmit={handleAuthSubmit} className="space-y-2.5">
-                <input
-                  type="text"
-                  autoComplete="username"
-                  required
-                  minLength={3}
-                  maxLength={24}
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder={authTab === 'signup' ? 'Choose unique username' : 'Your username'}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950/85 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
-                />
-                <div className="relative">
+              {step === 'email' ? (
+                <form onSubmit={handleSend} className="space-y-2.5" noValidate>
                   <input
-                    type={showPass ? 'text' : 'password'}
-                    autoComplete={authTab === 'signup' ? 'new-password' : 'current-password'}
+                    type="email"
+                    autoComplete="email"
                     required
-                    minLength={authTab === 'signup' ? 8 : undefined}
-                    maxLength={128}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={authTab === 'signup' ? 'Unique password (min 8 chars)' : 'Your password'}
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950/85 px-4 py-2.5 pr-10 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                    maxLength={120}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950/85 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
                   />
                   <button
-                    type="button"
-                    aria-label={showPass ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowPass((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
+                    type="submit"
+                    disabled={busy || cooldown > 0 || !cloudEnabled}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-45"
                   >
-                    {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    <Mail className="h-4 w-4" />
+                    {busy ? 'Sending…' : 'Send Magic Link & 6-Digit Code'}
                   </button>
-                </div>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-45"
-                >
-                  {authTab === 'signup' ? (
-                    <>
-                      <UserPlus className="h-4 w-4" /> {busy ? 'Saving…' : 'Create Account'}
-                    </>
-                  ) : (
-                    <>
-                      <KeyRound className="h-4 w-4" /> {busy ? 'Signing in…' : 'Sign In'}
-                    </>
-                  )}
-                </button>
-              </form>
+                </form>
+              ) : (
+                <form onSubmit={handleVerify} className="space-y-2.5" noValidate>
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#22D3EE]/35 bg-[#22D3EE]/10 px-3 py-2 text-xs text-[#CFFAFE]">
+                    <span className="truncate">
+                      Sent to <strong className="text-white">{email}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStep('email');
+                        setOtp('');
+                        setInlineError('');
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1 font-mono text-[10.5px] text-[#22D3EE] hover:underline"
+                    >
+                      <ArrowLeft className="h-3 w-3" /> Change
+                    </button>
+                  </div>
+
+                  <p className="text-[11px] text-slate-400">
+                    Click the Magic Link in your inbox OR enter the 6-digit code below.
+                  </p>
+
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    required
+                    value={otp}
+                    onChange={(e) => setOtp(sanitizeOtpCode(e.target.value))}
+                    placeholder="000000"
+                    className="w-full rounded-xl border border-[#22D3EE]/35 bg-slate-950/85 px-4 py-2.5 text-center font-mono text-xl font-bold tracking-[0.4em] text-white placeholder:text-sm placeholder-slate-600 focus:border-[#D9F269] focus:outline-none"
+                  />
+
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      disabled={resendIn > 0 || busy}
+                      onClick={handleSend}
+                      className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#22D3EE] hover:underline disabled:text-slate-500 disabled:no-underline"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      {resendIn > 0 ? `Resend in ${resendIn}s` : 'Resend'}
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={busy || otp.length !== 6 || cooldown > 0}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-45"
+                    >
+                      <ShieldCheck className="h-4 w-4" />
+                      {busy ? 'Verifying…' : 'Verify & Sign In'}
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
           )}
         </section>
@@ -408,15 +391,15 @@ export default function AccountPage() {
           <ul className="space-y-2 text-xs leading-relaxed text-slate-300">
             <li className="flex items-start gap-2">
               <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-              <span>Passwords are hashed with a random 16-byte salt and PBKDF2-SHA256 (100,000 iterations) — zero plaintext passwords stored.</span>
+              <span>Passwordless Email Auth (Magic Link + 6-digit OTP) via PKCE — zero passwords stored and zero raw JWTs in cookies.</span>
             </li>
             <li className="flex items-start gap-2">
               <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-              <span>Unique username and unique password are strictly enforced so no two accounts in this browser can match.</span>
+              <span>14-day session time-box (<code className="text-cyan-300">336h</code>), global revocation (<code className="text-cyan-300">scope: &apos;global&apos;</code>), and 60s OTP resend cooldown.</span>
             </li>
             <li className="flex items-start gap-2">
               <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-              <span>14-day automatic session expiry and 5-attempt / 30s login cooldown protect active sessions.</span>
+              <span>Strict Row Level Security (RLS) restricts every profile &amp; progress row to its owner; certificate minting is verified server-side.</span>
             </li>
           </ul>
           <div className="flex flex-wrap gap-2 border-t border-slate-800 pt-3">
@@ -426,7 +409,7 @@ export default function AccountPage() {
                 onClick={() => setConfirmClear(true)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
               >
-                <Trash2 className="h-3.5 w-3.5" /> Reset Account Progress
+                <Trash2 className="h-3.5 w-3.5" /> Reset Local Progress
               </button>
             ) : (
               <div className="flex gap-1.5">

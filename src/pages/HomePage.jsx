@@ -86,7 +86,14 @@ export default function HomePage() {
           <p className="mt-1 text-xs text-[#7A808A] sm:text-[13px]">
             {todayStr} · Free {TOTAL_STEPS}-step sequential mastery ·{' '}
             {user ? (
-              `Signed in as @${user.username}`
+              'Cloud synced'
+            ) : state.guestMode ? (
+              <>
+                Guest Mode{' '}
+                <Link to="/login" className="font-medium text-[#22D3EE] hover:underline">
+                  (Sign in to sync)
+                </Link>
+              </>
             ) : (
               <Link to="/login" className="font-medium text-[#22D3EE] hover:underline">
                 Sign in

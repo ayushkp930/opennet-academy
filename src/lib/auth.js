@@ -1,149 +1,36 @@
-import { sha256Hex } from '../utils/crypto.js';
-import { safeJsonParse, sanitizeLearnerName } from '../utils/sanitize.js';
+import { supabase, isSupabaseConfigured, getEmailRedirectUrl } from './supabase.js';
+import { safeJsonParse, sanitizeLearnerName, sanitizeTextInput } from '../utils/sanitize.js';
 
-/** Hard 14-day session expiry (1,209,600 seconds). */
-export const SESSION_MAX_AGE_SEC = 14 * 24 * 60 * 60;
+export { supabase, isSupabaseConfigured, getEmailRedirectUrl };
+
+/** Hard 14-day session time-box (matches Supabase Dashboard `336h` session setting). */
+export const SESSION_MAX_AGE_SEC = 14 * 24 * 60 * 60; // 1,209,600 seconds
 export const SESSION_MAX_AGE_MS = SESSION_MAX_AGE_SEC * 1000;
+export const OTP_RESEND_COOLDOWN_SEC = 60;
 
-const ACCOUNTS_KEY = 'opennet_accounts_v1';
-const ACTIVE_SESSION_KEY = 'opennet_active_user_v1';
 const SESSION_STARTED_KEY = 'opennet_session_started_at';
 const SESSION_META_COOKIE = 'opennet_session_meta';
 const THROTTLE_KEY = 'opennet_auth_throttle_v1';
 const MAX_FAILED_ATTEMPTS = 5;
 const COOLDOWN_MS = 30 * 1000;
-const PBKDF2_ITERATIONS = 100000;
-const USERNAME_REGEX = /^[a-zA-Z0-9._-]{3,24}$/;
-const PASSWORD_UNIQ_PREFIX = 'opennet_pw_uniq_v1:';
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-// Safe stubs kept only so legacy helper files never crash if imported
-export const supabase = null;
-export function isSupabaseConfigured() {
-  return false;
-}
+let bootCallbackPromise = null;
 
-/* ---------- Helpers ---------- */
-function readAccounts() {
-  try {
-    const raw = window.localStorage.getItem(ACCOUNTS_KEY);
-    if (!raw) return [];
-    const parsed = safeJsonParse(raw);
-    return Array.isArray(parsed) ? parsed.filter((a) => a && typeof a.usernameNorm === 'string') : [];
-  } catch {
-    return [];
+/* ---------- Input Validation ---------- */
+export function validateEmail(raw) {
+  const email = String(raw || '').trim().toLowerCase().slice(0, 120);
+  if (!email || !EMAIL_REGEX.test(email)) {
+    return { ok: false, email, error: 'Please enter a valid email address.' };
   }
+  return { ok: true, email, error: null };
 }
 
-function writeAccounts(list) {
-  try {
-    window.localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list));
-    return true;
-  } catch {
-    return false;
-  }
+export function sanitizeOtpCode(raw) {
+  return String(raw || '').replace(/\D/g, '').slice(0, 6);
 }
 
-function randomSaltHex(byteLen = 16) {
-  const bytes = new Uint8Array(byteLen);
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < byteLen; i += 1) bytes[i] = Math.floor(Math.random() * 256);
-  }
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-function hexToBytes(hex) {
-  const clean = String(hex || '');
-  const out = new Uint8Array(Math.floor(clean.length / 2));
-  for (let i = 0; i < out.length; i += 1) {
-    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16) || 0;
-  }
-  return out;
-}
-
-function bytesToHex(bytes) {
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-function timingSafeEqual(a, b) {
-  const s1 = String(a || '');
-  const s2 = String(b || '');
-  if (s1.length !== s2.length) return false;
-  let diff = 0;
-  for (let i = 0; i < s1.length; i += 1) {
-    diff |= s1.charCodeAt(i) ^ s2.charCodeAt(i);
-  }
-  return diff === 0;
-}
-
-async function derivePasswordHash(password, saltHex) {
-  if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
-    const enc = new TextEncoder();
-    const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits(
-      {
-        name: 'PBKDF2',
-        salt: hexToBytes(saltHex),
-        iterations: PBKDF2_ITERATIONS,
-        hash: 'SHA-256',
-      },
-      keyMaterial,
-      256,
-    );
-    return bytesToHex(new Uint8Array(bits));
-  }
-  return sha256Hex(`${saltHex}:${password}`);
-}
-
-async function computePasswordFingerprint(password) {
-  return sha256Hex(`${PASSWORD_UNIQ_PREFIX}${password}`);
-}
-
-export function validateUsername(raw) {
-  const username = String(raw || '').trim();
-  if (username.length < 3 || username.length > 24) {
-    return { ok: false, username, usernameNorm: '', error: 'Username must be 3 to 24 characters.' };
-  }
-  if (!USERNAME_REGEX.test(username)) {
-    return {
-      ok: false,
-      username,
-      usernameNorm: '',
-      error: 'Username can only contain letters, numbers, dots (.), underscores (_), and hyphens (-).',
-    };
-  }
-  return { ok: true, username, usernameNorm: username.toLowerCase(), error: null };
-}
-
-function validatePasswordFormat(password, usernameNorm) {
-  const pw = String(password || '');
-  if (pw.length < 8) {
-    return 'Password must be at least 8 characters.';
-  }
-  if (pw.length > 128) {
-    return 'Password must be 128 characters or fewer.';
-  }
-  if (usernameNorm && pw.toLowerCase() === usernameNorm) {
-    return 'Password cannot be the same as your username.';
-  }
-  return null;
-}
-
-function toPublicUser(acct) {
-  return {
-    id: acct.usernameNorm,
-    username: acct.username,
-    displayName: acct.displayName || '',
-    createdAt: acct.createdAt || null,
-  };
-}
-
-/* ---------- 14-Day Session Expiry Markers (non-secret metadata only) ---------- */
+/* ---------- 14-Day Session Expiry Markers (NON-SECRET metadata only!) ---------- */
 function setMetaCookie(active) {
   if (typeof document === 'undefined') return;
   const isHttps = window.location.protocol === 'https:';
@@ -175,7 +62,6 @@ export function getSessionStartedAt() {
 export function clearSessionMarkers() {
   try {
     window.localStorage.removeItem(SESSION_STARTED_KEY);
-    window.localStorage.removeItem(ACTIVE_SESSION_KEY);
     setMetaCookie(false);
   } catch {}
 }
@@ -193,7 +79,7 @@ export function getSessionRemainingDays(nowMs = Date.now()) {
   return Math.ceil(leftMs / (24 * 60 * 60 * 1000));
 }
 
-/* ---------- Client-Side Login Throttle / Cooldown ---------- */
+/* ---------- Client-Side Auth Throttle / Cooldown ---------- */
 function readThrottle() {
   try {
     const parsed = safeJsonParse(window.localStorage.getItem(THROTTLE_KEY) || '{}') || {};
@@ -231,171 +117,175 @@ export function resetAuthThrottle() {
 function throttleError() {
   const wait = getLoginCooldownRemainingSec();
   if (wait <= 0) return null;
-  return { error: new Error(`Too many failed attempts. Please wait ${wait}s before trying again.`) };
+  return { error: new Error(`Too many attempts. Please wait ${wait}s before trying again.`) };
 }
 
-function persistActiveSession(acct) {
-  const startedAt = Date.now();
-  try {
-    window.localStorage.setItem(
-      ACTIVE_SESSION_KEY,
-      JSON.stringify({ usernameNorm: acct.usernameNorm, username: acct.username, startedAt }),
-    );
-  } catch {}
-  markSessionStarted(startedAt);
-}
-
-/* ---------- Public Auth API ---------- */
-export function getCurrentUser() {
-  try {
-    if (isSessionExpired14d()) {
-      clearSessionMarkers();
-      return null;
+/* ---------- HashRouter + PKCE Boot Callback Handler ---------- */
+function stripAuthParamsPreservingHash() {
+  if (typeof window === 'undefined' || !window.history?.replaceState) return;
+  const params = new URLSearchParams(window.location.search);
+  let changed = false;
+  for (const key of ['code', 'error', 'error_code', 'error_description', 'state']) {
+    if (params.has(key)) {
+      params.delete(key);
+      changed = true;
     }
-    const raw = window.localStorage.getItem(ACTIVE_SESSION_KEY);
-    if (!raw) return null;
-    const sess = safeJsonParse(raw);
-    if (!sess?.usernameNorm) return null;
-    const acct = readAccounts().find((a) => a.usernameNorm === sess.usernameNorm);
-    if (!acct) {
-      clearSessionMarkers();
-      return null;
+  }
+  if (!changed) return;
+  const rest = params.toString();
+  const nextUrl = `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash || ''}`;
+  window.history.replaceState({}, '', nextUrl);
+}
+
+/**
+ * Exchanges a single-use PKCE `?code=...` parameter ONCE on app boot and removes
+ * auth params from `window.location.search` without disturbing HashRouter `/#/...` routes.
+ * Safe under React 18 StrictMode double-mounts thanks to the singleton promise.
+ */
+export function handleAuthCallbackOnBoot() {
+  if (bootCallbackPromise) return bootCallbackPromise;
+
+  bootCallbackPromise = (async () => {
+    if (typeof window === 'undefined' || !supabase) {
+      return { exchanged: false, session: null, error: null };
     }
-    if (!getSessionStartedAt()) markSessionStarted(sess.startedAt || Date.now());
-    return toPublicUser(acct);
-  } catch {
-    return null;
-  }
+
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const urlError = params.get('error_description') || params.get('error');
+
+    if (urlError && !code) {
+      stripAuthParamsPreservingHash();
+      const safeMsg = sanitizeTextInput(urlError.replace(/\+/g, ' '), 160);
+      return {
+        exchanged: false,
+        session: null,
+        error: new Error(safeMsg || 'Magic Link expired or invalid. Please request a new link or OTP code.'),
+      };
+    }
+
+    if (!code) {
+      return { exchanged: false, session: null, error: null };
+    }
+
+    stripAuthParamsPreservingHash();
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) {
+      return {
+        exchanged: false,
+        session: null,
+        error: new Error('Magic Link expired, already used, or opened in a different browser. Enter the 6-digit code instead.'),
+      };
+    }
+    if (data?.session?.user) {
+      markSessionStarted();
+      resetAuthThrottle();
+    }
+    return { exchanged: true, session: data?.session || null, error: null };
+  })();
+
+  return bootCallbackPromise;
 }
 
-export async function registerAccount(rawUsername, password) {
+/* ---------- Passwordless Email Auth Actions (Magic Link + 6-Digit OTP) ---------- */
+export async function getCurrentUser() {
+  if (!supabase) return null;
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data?.user) return null;
+  if (!getSessionStartedAt()) markSessionStarted();
+  return data.user;
+}
+
+export async function sendEmailSignInLinkAndOtp(rawEmail) {
+  if (!supabase) {
+    return { error: new Error('Authentication service is unavailable right now. Continue as Guest to keep learning.') };
+  }
   const blocked = throttleError();
-  if (blocked) return { user: null, ...blocked };
+  if (blocked) return blocked;
 
-  const uCheck = validateUsername(rawUsername);
-  if (!uCheck.ok) {
-    return { user: null, error: new Error(uCheck.error) };
-  }
-  const pwErr = validatePasswordFormat(password, uCheck.usernameNorm);
-  if (pwErr) {
-    return { user: null, error: new Error(pwErr) };
+  const check = validateEmail(rawEmail);
+  if (!check.ok) {
+    return { error: new Error(check.error) };
   }
 
-  const accounts = readAccounts();
-  if (accounts.some((a) => a.usernameNorm === uCheck.usernameNorm)) {
-    return {
-      user: null,
-      error: new Error('This username is already taken. Choose a different username.'),
-    };
-  }
+  const res = await supabase.auth.signInWithOtp({
+    email: check.email,
+    options: {
+      emailRedirectTo: getEmailRedirectUrl(),
+      shouldCreateUser: true,
+    },
+  });
 
-  const passwordFp = await computePasswordFingerprint(password);
-  if (accounts.some((a) => timingSafeEqual(a.passwordFp, passwordFp))) {
-    return {
-      user: null,
-      error: new Error('This password is already used by another account. Choose a unique password.'),
-    };
-  }
-
-  const salt = randomSaltHex(16);
-  const passwordHash = await derivePasswordHash(password, salt);
-  const now = new Date().toISOString();
-  const acct = {
-    username: uCheck.username,
-    usernameNorm: uCheck.usernameNorm,
-    salt,
-    passwordHash,
-    passwordFp,
-    displayName: '',
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  if (!writeAccounts([...accounts, acct])) {
-    return { user: null, error: new Error('Could not save account in browser storage.') };
-  }
-
-  resetAuthThrottle();
-  persistActiveSession(acct);
-  return { user: toPublicUser(acct), error: null };
+  if (res.error) recordAuthFailure();
+  else resetAuthThrottle();
+  return res;
 }
 
-export async function loginWithUsername(rawUsername, password) {
+export async function verifyEmailOtpCode(rawEmail, rawToken) {
+  if (!supabase) {
+    return { data: null, error: new Error('Authentication service is unavailable right now.') };
+  }
   const blocked = throttleError();
-  if (blocked) return { user: null, ...blocked };
+  if (blocked) return { data: null, ...blocked };
 
-  const uCheck = validateUsername(rawUsername);
-  if (!uCheck.ok || !password) {
-    recordAuthFailure();
-    return { user: null, error: new Error('Invalid username or password.') };
+  const emailCheck = validateEmail(rawEmail);
+  if (!emailCheck.ok) {
+    return { data: null, error: new Error(emailCheck.error) };
   }
 
-  const acct = readAccounts().find((a) => a.usernameNorm === uCheck.usernameNorm);
-  if (!acct) {
-    recordAuthFailure();
-    return { user: null, error: new Error('Invalid username or password.') };
+  const cleanToken = sanitizeOtpCode(rawToken);
+  if (cleanToken.length !== 6) {
+    return { data: null, error: new Error('Enter the 6-digit verification code from your email.') };
   }
 
-  const candidateHash = await derivePasswordHash(password, acct.salt);
-  if (!timingSafeEqual(candidateHash, acct.passwordHash)) {
-    recordAuthFailure();
-    return { user: null, error: new Error('Invalid username or password.') };
-  }
+  const res = await supabase.auth.verifyOtp({
+    email: emailCheck.email,
+    token: cleanToken,
+    type: 'email',
+  });
 
-  resetAuthThrottle();
-  persistActiveSession(acct);
-  return { user: toPublicUser(acct), error: null };
+  if (res.error) {
+    recordAuthFailure();
+  } else {
+    resetAuthThrottle();
+    markSessionStarted();
+  }
+  return res;
 }
 
-export async function changeAccountPassword(usernameNorm, newPassword) {
-  const accounts = readAccounts();
-  const idx = accounts.findIndex((a) => a.usernameNorm === usernameNorm);
-  if (idx === -1) {
-    return { error: new Error('Account not found.') };
-  }
-
-  const pwErr = validatePasswordFormat(newPassword, usernameNorm);
-  if (pwErr) return { error: new Error(pwErr) };
-
-  const newFp = await computePasswordFingerprint(newPassword);
-  if (timingSafeEqual(accounts[idx].passwordFp, newFp)) {
-    return { error: new Error('Choose a new password different from your current password.') };
-  }
-  if (accounts.some((a, i) => i !== idx && timingSafeEqual(a.passwordFp, newFp))) {
-    return { error: new Error('This password is already used by another account. Choose a unique password.') };
-  }
-
-  const salt = randomSaltHex(16);
-  const passwordHash = await derivePasswordHash(newPassword, salt);
-  accounts[idx] = {
-    ...accounts[idx],
-    salt,
-    passwordHash,
-    passwordFp: newFp,
-    updatedAt: new Date().toISOString(),
-  };
-
-  if (!writeAccounts(accounts)) {
-    return { error: new Error('Could not update password in browser storage.') };
-  }
-  return { error: null };
+export async function updateProfileName(fullName) {
+  if (!supabase) return { error: null };
+  const cleanName = sanitizeLearnerName(fullName);
+  return supabase.auth.updateUser({ data: { full_name: cleanName } });
 }
 
-export function updateAccountDisplayName(usernameNorm, rawName) {
-  const cleanName = sanitizeLearnerName(rawName);
-  const accounts = readAccounts();
-  const idx = accounts.findIndex((a) => a.usernameNorm === usernameNorm);
-  if (idx === -1) return { error: null };
-  accounts[idx] = {
-    ...accounts[idx],
-    displayName: cleanName,
-    updatedAt: new Date().toISOString(),
-  };
-  writeAccounts(accounts);
-  return { error: null };
-}
-
-export function signOutLocal() {
+export async function signOutLocal() {
   clearSessionMarkers();
-  return { error: null };
+  if (!supabase) return { error: null };
+  return supabase.auth.signOut({ scope: 'local' });
+}
+
+export async function signOutAllDevices() {
+  clearSessionMarkers();
+  if (!supabase) return { error: null };
+  return supabase.auth.signOut({ scope: 'global' });
+}
+
+export async function listMfaFactors() {
+  if (!supabase) return { all: [], error: null };
+  const { data, error } = await supabase.auth.mfa.listFactors();
+  if (error || !data) return { all: [], error };
+  return { all: data.all || [], error: null };
+}
+
+export function onAuthStateChange(callback) {
+  if (!supabase) return { data: { subscription: { unsubscribe: () => {} } } };
+  return supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_IN' && session?.user) {
+      if (!getSessionStartedAt()) markSessionStarted();
+    } else if (event === 'SIGNED_OUT') {
+      clearSessionMarkers();
+    }
+    callback(event, session);
+  });
 }

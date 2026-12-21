@@ -1,5 +1,6 @@
 import { sha256Hex } from './crypto.js';
-import { lookupLocalIssuedCert } from './storage.js';
+import { isSupabaseConfigured } from '../lib/supabase.js';
+import { lookupCloudCertificate } from '../services/syncService.js';
 import { sanitizeLearnerName } from './sanitize.js';
 
 export function generateMasterCertId() {
@@ -56,22 +57,17 @@ export async function verifyMasterCertificate(rawId, localCertificate = null) {
   const normalized = String(rawId || '').trim().toUpperCase();
   if (!normalized) return { status: 'empty', certificate: null };
 
+  if (isSupabaseConfigured()) {
+    const cloud = await lookupCloudCertificate(normalized);
+    if (cloud.status === 'valid' || cloud.status === 'revoked' || cloud.status === 'error') return cloud;
+  }
+
   if (localCertificate && String(localCertificate.id).toUpperCase() === normalized) {
     return {
-      status: 'valid',
+      status: localCertificate.verificationSource === 'cloud' ? 'valid' : 'local_only',
       id: normalized,
       certificate: localCertificate,
     };
   }
-
-  const fromRegistry = lookupLocalIssuedCert(normalized);
-  if (fromRegistry) {
-    return {
-      status: 'valid',
-      id: normalized,
-      certificate: fromRegistry,
-    };
-  }
-
   return { status: 'not_found', id: normalized, certificate: null };
 }

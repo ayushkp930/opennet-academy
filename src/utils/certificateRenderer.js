@@ -50,6 +50,7 @@ export async function renderCertificateCanvas(canvas, cert) {
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
+  const isCloud = cert.verificationSource === 'cloud';
 
   if (document.fonts && document.fonts.ready) {
     try {
@@ -116,9 +117,9 @@ export async function renderCertificateCanvas(canvas, cert) {
   ctx.translate(W / 2, H / 2 - 10);
   ctx.rotate(-0.18);
   ctx.font = '800 68px Inter, system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(241, 245, 249, 0.024)';
+  ctx.fillStyle = isCloud ? 'rgba(241, 245, 249, 0.022)' : 'rgba(251, 191, 36, 0.045)';
   ctx.textAlign = 'center';
-  ctx.fillText('OPENNET ACADEMY • MASTER', 0, 14);
+  ctx.fillText(isCloud ? 'OPENNET ACADEMY • VERIFIED' : 'OPENNET ACADEMY • PREVIEW', 0, 14);
   ctx.restore();
 
   // Header brand
@@ -131,16 +132,16 @@ export async function renderCertificateCanvas(canvas, cert) {
   ctx.fillText('FREE OPEN-ACCESS COMPUTER NETWORKING MASTERY', W / 2, 182);
 
   // Verification status pill
-  const pill = 'ISSUED MASTER CREDENTIAL';
+  const pill = isCloud ? 'VERIFIED MASTER CREDENTIAL' : 'LOCAL PREVIEW — NOT CLOUD VERIFIED';
   ctx.font = '600 13px "JetBrains Mono", monospace';
   const pw = ctx.measureText(pill).width + 44;
   roundRect(ctx, (W - pw) / 2, 222, pw, 34, 17);
-  ctx.fillStyle = 'rgba(52, 211, 153, 0.1)';
+  ctx.fillStyle = isCloud ? 'rgba(52, 211, 153, 0.1)' : 'rgba(251, 191, 36, 0.1)';
   ctx.fill();
-  ctx.strokeStyle = '#34D399';
+  ctx.strokeStyle = isCloud ? '#34D399' : '#FBBF24';
   ctx.lineWidth = 1;
   ctx.stroke();
-  ctx.fillStyle = '#34D399';
+  ctx.fillStyle = isCloud ? '#34D399' : '#FBBF24';
   ctx.fillText(pill, W / 2, 244);
 
   // Title

@@ -18,8 +18,9 @@ const VerifyPage = lazy(() => import('./pages/VerifyPage.jsx'));
 const AccountPage = lazy(() => import('./pages/AccountPage.jsx'));
 
 function HomeGate() {
-  const { user } = useOpenNet();
-  if (!user) {
+  const { state, user, authLoading } = useOpenNet();
+  if (authLoading) return <Loader />;
+  if (!user && !state.guestMode) {
     return <Navigate to="/login" replace />;
   }
   return <HomePage />;

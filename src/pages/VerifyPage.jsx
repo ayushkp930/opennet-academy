@@ -66,12 +66,20 @@ export default function VerifyPage() {
         </form>
 
         {(res.status === 'valid' || res.status === 'local_only') && res.certificate && (
-          <div className="rounded-2xl border border-emerald-400/45 bg-emerald-500/8 p-5 space-y-4">
+          <div
+            className={`rounded-2xl border p-5 space-y-4 ${
+              res.status === 'valid' ? 'border-emerald-400/45 bg-emerald-500/8' : 'border-amber-400/45 bg-amber-500/8'
+            }`}
+          >
             <div className="flex items-center gap-3">
-              <CheckCircle2 className="h-6 w-6 text-emerald-400" />
+              {res.status === 'valid' ? (
+                <CheckCircle2 className="h-6 w-6 text-emerald-400" />
+              ) : (
+                <AlertTriangle className="h-6 w-6 text-amber-400" />
+              )}
               <div>
-                <div className="font-mono text-xs font-bold uppercase text-emerald-300">
-                  Verified Certificate
+                <div className={`font-mono text-xs font-bold uppercase ${res.status === 'valid' ? 'text-emerald-300' : 'text-amber-300'}`}>
+                  {res.status === 'valid' ? 'Cloud-Verified Authentic' : 'Local Preview — Sign In to Verify'}
                 </div>
                 <div className="font-mono text-base font-bold text-white">{res.certificate.id}</div>
               </div>
