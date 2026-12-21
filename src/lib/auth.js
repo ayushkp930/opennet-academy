@@ -145,33 +145,45 @@ export async function getCurrentUser() {
   return data.user;
 }
 
-export async function signInWithGoogle() {
-  if (!supabase) return { error: new Error('Supabase is not configured. Running in Guest / Local Mode.') };
-  return supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: getRedirectUrl(), queryParams: { prompt: 'select_account' } },
-  });
-}
-
-export async function signInWithGitHub() {
-  if (!supabase) return { error: new Error('Supabase is not configured. Running in Guest / Local Mode.') };
-  return supabase.auth.signInWithOAuth({
-    provider: 'github',
-    options: { redirectTo: getRedirectUrl(), scopes: 'read:user user:email' },
-  });
-}
-
-export async function signInWithMagicLink(email) {
+export async function sendEmailOtp(email) {
   if (!supabase) return { error: new Error('Supabase is not configured. Running in Guest / Local Mode.') };
   const blocked = throttleError();
   if (blocked) return blocked;
   const cleanEmail = String(email || '').trim().slice(0, 120);
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { error: new Error('Please enter a valid email address.') };
+  }
   const res = await supabase.auth.signInWithOtp({
     email: cleanEmail,
-    options: { emailRedirectTo: getRedirectUrl() },
+    options: { shouldCreateUser: true },
   });
   if (res.error) recordAuthFailure();
   else resetAuthThrottle();
+  return res;
+}
+
+export async function verifyEmailOtp(email, token) {
+  if (!supabase) return { error: new Error('Supabase is not configured. Running in Guest / Local Mode.') };
+  const blocked = throttleError();
+  if (blocked) return blocked;
+  const cleanEmail = String(email || '').trim().slice(0, 120);
+  const cleanToken = String(token || '').replace(/\D/g, '').slice(0, 8);
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { error: new Error('Please enter a valid email address.') };
+  }
+  if (cleanToken.length < 6) {
+    return { error: new Error('Enter the 6-digit OTP code sent to your email.') };
+  }
+  const res = await supabase.auth.verifyOtp({
+    email: cleanEmail,
+    token: cleanToken,
+    type: 'email',
+  });
+  if (res.error) recordAuthFailure();
+  else {
+    resetAuthThrottle();
+    markSessionStarted();
+  }
   return res;
 }
 

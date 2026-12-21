@@ -7,10 +7,10 @@ import {
   Eye,
   EyeOff,
   Flame,
-  Github,
   KeyRound,
   Lock,
   Mail,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   UserRound,
@@ -18,12 +18,11 @@ import {
 import { useOpenNet } from '../context/OpenNetContext.jsx';
 import {
   getLoginCooldownRemainingSec,
+  sendEmailOtp,
   sendPasswordReset,
-  signInWithGitHub,
-  signInWithGoogle,
-  signInWithMagicLink,
   signInWithPassword,
   signUpWithPassword,
+  verifyEmailOtp,
 } from '../lib/auth.js';
 import { TOTAL_QUIZ_QUESTIONS, TOTAL_SLIDES, TOTAL_STEPS } from '../data/stepRegistry.js';
 import NetworkCanvas from '../components/NetworkCanvas.jsx';
@@ -32,22 +31,45 @@ export default function LoginPage() {
   const { user, cloudEnabled, enterGuestMode, setLearnerName, showToast } = useOpenNet();
   const navigate = useNavigate();
 
-  const [mode, setMode] = useState('signin'); // 'signin' | 'signup' | 'magic'
+  const [mode, setMode] = useState('signin'); // 'signin' | 'signup' | 'otp'
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
   const [showPass, setShowPass] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [magicSent, setMagicSent] = useState(false);
   const [signupNotice, setSignupNotice] = useState('');
 
   useEffect(() => {
     if (user) navigate('/', { replace: true });
   }, [user, navigate]);
 
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((v) => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
+
   const handleGuest = () => {
     enterGuestMode();
     navigate('/', { replace: true });
+  };
+
+  const handleResendOtp = async () => {
+    if (!cloudEnabled || resendIn > 0 || busy) return;
+    setBusy(true);
+    try {
+      const { error } = await sendEmailOtp(email);
+      if (error) showToast(error.message, 'warning');
+      else {
+        setResendIn(30);
+        showToast('New OTP sent — check your inbox (and spam folder).', 'success');
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -59,12 +81,23 @@ export default function LoginPage() {
     setBusy(true);
     setSignupNotice('');
     try {
-      if (mode === 'magic') {
-        const { error } = await signInWithMagicLink(email);
-        if (error) showToast(error.message, 'warning');
-        else {
-          setMagicSent(true);
-          showToast('Magic link sent — check your inbox!', 'success');
+      if (mode === 'otp') {
+        if (!otpSent) {
+          const { error } = await sendEmailOtp(email);
+          if (error) showToast(error.message, 'warning');
+          else {
+            setOtpSent(true);
+            setOtpCode('');
+            setResendIn(30);
+            showToast('OTP code sent — check your email inbox!', 'success');
+          }
+        } else {
+          const { data, error } = await verifyEmailOtp(email, otpCode);
+          if (error) showToast(error.message, 'warning');
+          else if (data?.user) {
+            showToast('Verified & signed in!', 'success');
+            navigate('/', { replace: true });
+          }
         }
       } else if (mode === 'signup') {
         const cleanName = fullName.trim();
@@ -178,7 +211,7 @@ export default function LoginPage() {
             <ul className="space-y-2.5 text-xs text-[#D1D5DB] sm:text-sm">
               {[
                 { icon: Flame, color: '#F59E0B', text: 'Track daily learning streaks with a live activity heatmap.' },
-                { icon: ShieldCheck, color: '#34D399', text: 'Password, Magic Link & GitHub PKCE — zero raw tokens in localStorage.' },
+                { icon: ShieldCheck, color: '#34D399', text: 'Email + Password & Email OTP (PKCE) — zero raw tokens in localStorage.' },
                 { icon: Award, color: '#22D3EE', text: 'One hard-earned Master Certificate with SHA-256 hash & QR verify.' },
               ].map((item) => {
                 const Icon = item.icon;
@@ -204,7 +237,7 @@ export default function LoginPage() {
             <div className="mx-auto w-full max-w-[460px] overflow-hidden rounded-3xl border border-white/[0.1] bg-[#14161A]/92 shadow-2xl backdrop-blur-xl">
               <div className="border-b border-white/[0.06] px-6 pt-6 pb-4">
                 <h2 className="text-xl font-bold text-white">
-                  {mode === 'signin' ? 'Sign in to OpenNet' : mode === 'signup' ? 'Create free account' : 'Passwordless Magic Link'}
+                  {mode === 'signin' ? 'Sign in to OpenNet' : mode === 'signup' ? 'Create free account' : 'Sign in with Email OTP'}
                 </h2>
                 <p className="mt-1 text-xs text-[#8B919C]">
                   {cloudEnabled
@@ -217,7 +250,7 @@ export default function LoginPage() {
                   {[
                     { id: 'signin', label: 'Sign In' },
                     { id: 'signup', label: 'Sign Up' },
-                    { id: 'magic', label: 'Magic Link' },
+                    { id: 'otp', label: 'Email OTP' },
                   ].map((tab) => {
                     const active = mode === tab.id;
                     return (
@@ -227,7 +260,8 @@ export default function LoginPage() {
                         aria-pressed={active}
                         onClick={() => {
                           setMode(tab.id);
-                          setMagicSent(false);
+                          setOtpSent(false);
+                          setOtpCode('');
                           setSignupNotice('');
                         }}
                         className={`rounded-lg py-2 text-xs font-semibold transition ${
@@ -242,46 +276,11 @@ export default function LoginPage() {
               </div>
 
               <div className="space-y-4 px-6 py-5">
-                {/* OAuth Providers: Google + GitHub (PKCE) */}
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    disabled={busy || !cloudEnabled}
-                    onClick={async () => {
-                      setBusy(true);
-                      const { error } = await signInWithGoogle();
-                      if (error) showToast(error.message, 'warning');
-                      setBusy(false);
-                    }}
-                    className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-slate-400/20 bg-white px-3 py-2 text-xs font-bold text-[#070D19] transition hover:bg-slate-100 disabled:opacity-45"
-                  >
-                    <span>G</span> Continue with Google
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || !cloudEnabled}
-                    onClick={async () => {
-                      setBusy(true);
-                      const { error } = await signInWithGitHub();
-                      if (error) showToast(error.message, 'warning');
-                      setBusy(false);
-                    }}
-                    className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-white/[0.12] bg-[#131F38] px-3 py-2 text-xs font-semibold text-white transition hover:border-white/25 disabled:opacity-45"
-                  >
-                    <Github className="h-4 w-4" /> GitHub (PKCE)
-                  </button>
-                </div>
                 {getLoginCooldownRemainingSec() > 0 && (
                   <p role="alert" className="rounded-lg border border-[#FBBF24]/40 bg-[#FBBF24]/10 px-3 py-2 font-mono text-[11px] text-[#FEF3C7]">
                     Login temporarily throttled — wait {getLoginCooldownRemainingSec()}s before retrying.
                   </p>
                 )}
-
-                <div className="flex items-center gap-3 text-[11px] font-mono uppercase tracking-wider text-[#6E737D]">
-                  <span className="h-px flex-1 bg-white/[0.08]" />
-                  <span>or with email</span>
-                  <span className="h-px flex-1 bg-white/[0.08]" />
-                </div>
 
                 {signupNotice && (
                   <div className="flex items-start gap-2 rounded-xl border border-[#34D399]/35 bg-[#34D399]/10 p-3 text-xs text-[#A7F3D0]">
@@ -290,10 +289,21 @@ export default function LoginPage() {
                   </div>
                 )}
 
-                {magicSent && mode === 'magic' && (
-                  <div className="flex items-start gap-2 rounded-xl border border-[#22D3EE]/35 bg-[#22D3EE]/10 p-3 text-xs text-[#CFFAFE]">
-                    <Mail className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>Magic link sent! Open it on this device, then set a password anytime in Account settings.</span>
+                {otpSent && mode === 'otp' && (
+                  <div className="flex items-start justify-between gap-2 rounded-xl border border-[#22D3EE]/35 bg-[#22D3EE]/10 p-3 text-xs text-[#CFFAFE]">
+                    <div className="flex items-start gap-2">
+                      <Mail className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>
+                        OTP sent to <strong className="text-white">{email.trim()}</strong>. Enter the 6-digit code below.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => { setOtpSent(false); setOtpCode(''); }}
+                      className="shrink-0 font-mono text-[10.5px] font-semibold text-[#22D3EE] hover:underline"
+                    >
+                      Change
+                    </button>
                   </div>
                 )}
 
@@ -330,15 +340,47 @@ export default function LoginPage() {
                         type="email"
                         autoComplete="email"
                         required
+                        disabled={mode === 'otp' && otpSent}
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="you@example.com"
-                        className="w-full rounded-xl border border-white/[0.1] bg-[#0D0E10] py-2.5 pl-10 pr-4 text-sm text-white placeholder-[#4B5563] focus:border-[#D9F269] focus:outline-none"
+                        className="w-full rounded-xl border border-white/[0.1] bg-[#0D0E10] py-2.5 pl-10 pr-4 text-sm text-white placeholder-[#4B5563] focus:border-[#D9F269] focus:outline-none disabled:opacity-60"
                       />
                     </div>
                   </div>
 
-                  {mode !== 'magic' && (
+                  {mode === 'otp' && otpSent && (
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label htmlFor="login-otp" className="font-mono text-[10.5px] uppercase tracking-wider text-[#8B919C]">
+                          Email OTP Code
+                        </label>
+                        <button
+                          type="button"
+                          disabled={resendIn > 0 || busy}
+                          onClick={handleResendOtp}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#22D3EE] hover:underline disabled:text-[#6E737D] disabled:no-underline"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          {resendIn > 0 ? `Resend in ${resendIn}s` : 'Resend OTP'}
+                        </button>
+                      </div>
+                      <input
+                        id="login-otp"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={8}
+                        required
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                        placeholder="Enter 6-digit code"
+                        className="mt-1 w-full rounded-xl border border-[#22D3EE]/35 bg-[#0D0E10] px-4 py-2.5 text-center font-mono text-lg font-bold tracking-[0.35em] text-white placeholder:text-xs placeholder:font-normal placeholder:tracking-normal placeholder-[#4B5563] focus:border-[#D9F269] focus:outline-none"
+                      />
+                    </div>
+                  )}
+
+                  {mode !== 'otp' && (
                     <div>
                       <div className="flex items-center justify-between">
                         <label htmlFor="login-password" className="font-mono text-[10.5px] uppercase tracking-wider text-[#8B919C]">
@@ -392,9 +434,13 @@ export default function LoginPage() {
                       <>
                         <UserRound className="h-4 w-4" /> {busy ? 'Creating…' : 'Create Account'}
                       </>
+                    ) : otpSent ? (
+                      <>
+                        <ShieldCheck className="h-4 w-4" /> {busy ? 'Verifying…' : 'Verify & Sign In'}
+                      </>
                     ) : (
                       <>
-                        <Mail className="h-4 w-4" /> {busy ? 'Sending…' : 'Send Magic Link'}
+                        <Mail className="h-4 w-4" /> {busy ? 'Sending…' : 'Send OTP Code'}
                       </>
                     )}
                   </button>

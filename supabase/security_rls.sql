@@ -7,7 +7,7 @@
 --   Supabase Dashboard → Authentication → Sessions:
 --     • Time-box user sessions: 336 hours (14 days = 1,209,600 seconds)
 --     • Optional inactivity timeout: 72 hours
---     • Enable Google / GitHub / Email providers under Authentication → Providers
+--     • Enable Email provider (Password + 6-digit OTP via `{{ .Token }}` in Email Templates) under Authentication → Providers; leave Google/GitHub OFF
 --
 -- SECURITY DESIGN:
 --   • RLS enabled on every public table (`profiles`, `step_progress`, `certificates`).
