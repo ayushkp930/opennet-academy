@@ -4,11 +4,11 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --color-haulix-canvas: #060913;
-  --color-haulix-rail: #090e1a;
-  --color-haulix-card: #0d1322;
-  --color-haulix-nested: #11192c;
-  --color-haulix-well: #080d18;
+  --color-haulix-canvas: #070d19;
+  --color-haulix-rail: #0a1222;
+  --color-haulix-card: #0e172a;
+  --color-haulix-nested: #131f38;
+  --color-haulix-well: #09101f;
   --color-haulix-lime: #d9f269;
   --color-haulix-lime-hover: #e3f574;
   --color-haulix-cyan: #22d3ee;
@@ -21,14 +21,14 @@
 
 :root {
   color-scheme: dark;
-  --hx-canvas: #060913;
-  --hx-rail: #090e1a;
-  --hx-card: #0d1322;
-  --hx-card-hover: #111a2e;
-  --hx-nested: #11192c;
-  --hx-well: #080d18;
-  --hx-border: rgba(255, 255, 255, 0.07);
-  --hx-border-strong: rgba(255, 255, 255, 0.12);
+  --hx-canvas: #070d19;
+  --hx-rail: #0a1222;
+  --hx-card: rgba(14, 23, 42, 0.78);
+  --hx-card-hover: rgba(19, 31, 56, 0.88);
+  --hx-nested: rgba(19, 31, 56, 0.84);
+  --hx-well: rgba(9, 16, 31, 0.82);
+  --hx-border: rgba(148, 163, 184, 0.14);
+  --hx-border-strong: rgba(34, 211, 238, 0.34);
   --hx-lime: #d9f269;
   --hx-lime-hover: #e3f574;
   --hx-cyan: #22d3ee;
@@ -67,6 +67,14 @@ html {
 
 body {
   min-height: 100vh;
+  background-color: #070d19;
+  background-image:
+    radial-gradient(ellipse 60% 45% at 14% 8%, rgba(34, 211, 238, 0.11), transparent 62%),
+    radial-gradient(ellipse 52% 45% at 88% 85%, rgba(168, 85, 247, 0.10), transparent 64%),
+    radial-gradient(ellipse 40% 35% at 55% 0%, rgba(52, 211, 153, 0.055), transparent 65%),
+    radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: auto, auto, auto, 26px 26px;
+  background-attachment: fixed;
 }
 
 .tabular-nums {
@@ -79,12 +87,12 @@ pre,
   font-family: var(--font-mono);
 }
 
-/* Unified page container (consistent across Home, Learn, Step, Verify & Account) */
+/* True full-screen workspace width (zero wasted desktop margins) */
 .page-shell {
   width: 100%;
-  max-width: 80rem; /* max-w-7xl */
-  margin-left: auto;
-  margin-right: auto;
+  max-width: none;
+  margin-left: 0;
+  margin-right: 0;
   padding-left: 1rem;
   padding-right: 1rem;
 }
@@ -96,18 +104,20 @@ pre,
   }
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1280px) {
   .page-shell {
     padding-left: 2rem;
     padding-right: 2rem;
   }
 }
 
-/* Haulix primary matte card surface */
+/* Elevated frosted deep-navy glass surfaces */
 .glass-card,
 .hx-card {
   background: var(--hx-card);
   border: 1px solid var(--hx-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .glass-card-hover {

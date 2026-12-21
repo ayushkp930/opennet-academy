@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
@@ -6,10 +6,12 @@ import { useOpenNet } from './context/OpenNetContext.jsx';
 import Navbar from './components/Navbar.jsx';
 import Footer from './components/Footer.jsx';
 import CheatSheetDrawer from './components/CheatSheetDrawer.jsx';
+import NetworkCanvas from './components/NetworkCanvas.jsx';
 
 const HomePage = lazy(() => import('./pages/HomePage.jsx'));
 const LoginPage = lazy(() => import('./pages/LoginPage.jsx'));
 const LearnPage = lazy(() => import('./pages/LearnPage.jsx'));
+const PacketTracerPage = lazy(() => import('./pages/PacketTracerPage.jsx'));
 const StepPage = lazy(() => import('./pages/StepPage.jsx'));
 const VerifyPage = lazy(() => import('./pages/VerifyPage.jsx'));
 const AccountPage = lazy(() => import('./pages/AccountPage.jsx'));
@@ -41,7 +43,7 @@ function QueryVerifyRedirect() {
 function Loader() {
   return (
     <div className="flex min-h-[45vh] items-center justify-center">
-      <div className="h-7 w-7 animate-spin rounded-full border-2 border-white/10 border-t-[#D9F269]" />
+      <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#22D3EE]/20 border-t-[#22D3EE]" />
     </div>
   );
 }
@@ -51,10 +53,10 @@ function Toast() {
   const Icon = toast?.tone === 'success' ? CheckCircle2 : toast?.tone === 'warning' ? AlertTriangle : Info;
   const cls =
     toast?.tone === 'success'
-      ? 'border-[#22C55E]/40 bg-[#121D16] text-[#DCFCE7]'
+      ? 'border-[#34D399]/45 bg-[#0C1F1B] text-[#DCFCE7]'
       : toast?.tone === 'warning'
-        ? 'border-[#F59E0B]/40 bg-[#1E1911] text-[#FEF3C7]'
-        : 'border-white/15 bg-[#17191C] text-[#F3F4F6]';
+        ? 'border-[#FBBF24]/45 bg-[#1F1A10] text-[#FEF3C7]'
+        : 'border-[#22D3EE]/30 bg-[#0E172A] text-[#F3F4F6]';
 
   return (
     <AnimatePresence>
@@ -79,17 +81,43 @@ function Toast() {
 function AppShell() {
   const location = useLocation();
   const isLoginRoute = location.pathname === '/login';
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem('opennet_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('opennet_sidebar_collapsed', sidebarCollapsed ? '1' : '0');
+    } catch {}
+  }, [sidebarCollapsed]);
+
+  const offsetClass = isLoginRoute ? '' : sidebarCollapsed ? 'lg:pl-[64px]' : 'lg:pl-[260px]';
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col bg-[#060913]">
+    <div className="relative flex min-h-screen w-full flex-col overflow-x-clip">
+      {!isLoginRoute && (
+        <div className="pointer-events-none fixed inset-0 z-0 opacity-45" aria-hidden="true">
+          <NetworkCanvas />
+        </div>
+      )}
       <QueryVerifyRedirect />
-      {!isLoginRoute && <Navbar />}
-      <main className={`relative z-10 flex-1 w-full ${isLoginRoute ? '' : 'md:pl-[60px]'}`}>
+      {!isLoginRoute && (
+        <Navbar
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+        />
+      )}
+      <main className={`relative z-10 flex-1 w-full transition-[padding] duration-200 ${offsetClass}`}>
         <Suspense fallback={<Loader />}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/" element={<HomeGate />} />
             <Route path="/learn" element={<LearnPage />} />
+            <Route path="/tracer" element={<PacketTracerPage />} />
             <Route path="/lab" element={<Navigate to="/learn?tab=lab" replace />} />
             <Route path="/step/:num" element={<StepPage />} />
             <Route path="/verify" element={<VerifyPage />} />
@@ -99,7 +127,7 @@ function AppShell() {
           </Routes>
         </Suspense>
       </main>
-      {!isLoginRoute && <Footer />}
+      {!isLoginRoute && <Footer collapsed={sidebarCollapsed} />}
       {!isLoginRoute && <CheatSheetDrawer />}
       <Toast />
     </div>

@@ -119,7 +119,10 @@ export default function LearnPage() {
             </div>
           }
         >
-          <VisualLab initialSim={simParam} />
+          <VisualLab
+            initialSim={simParam}
+            onSelectSim={(id) => setSearchParams({ tab: 'lab', sim: id })}
+          />
         </Suspense>
       ) : view === 'board' ? (
         <div className="grid gap-4 lg:grid-cols-3">

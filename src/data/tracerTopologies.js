@@ -1,0 +1,136 @@
+export const DEVICE_CATALOG = [
+  { type: 'pc', label: 'PC', color: '#22D3EE', short: 'PC' },
+  { type: 'switch', label: 'Switch', color: '#34D399', short: 'SW' },
+  { type: 'router', label: 'Router', color: '#A855F7', short: 'RTR' },
+  { type: 'firewall', label: 'Firewall', color: '#F87171', short: 'FW' },
+  { type: 'dns', label: 'DNS Server', color: '#FBBF24', short: 'DNS' },
+  { type: 'server', label: 'Web Server', color: '#38BDF8', short: 'WEB' },
+  { type: 'cloud', label: 'Cloud / ISP', color: '#94A3B8', short: 'ISP' },
+];
+
+export const CABLE_TYPES = [
+  { id: 'ethernet', label: 'Ethernet', color: '#22D3EE', dash: '', defaultMtu: 1500, defaultLatency: 2 },
+  { id: 'fiber', label: 'Fiber', color: '#D9F269', dash: '', defaultMtu: 9000, defaultLatency: 1 },
+  { id: 'wireless', label: 'Wireless', color: '#A855F7', dash: '6 5', defaultMtu: 1500, defaultLatency: 8 },
+];
+
+export const DEFAULT_DEVICE_TEMPLATES = {
+  pc: { ip: '192.168.10.50', mask: '255.255.255.0', gateway: '192.168.10.1', vlan: 10, nat: false, mac: '02:00:00:00:10:50', routes: [], acls: [], dnsRecords: [] },
+  switch: { ip: '192.168.10.2', mask: '255.255.255.0', gateway: '192.168.10.1', vlan: 10, nat: false, mac: '02:00:00:00:02:01', routes: [], acls: [], dnsRecords: [] },
+  router: { ip: '192.168.10.1', mask: '255.255.255.0', gateway: '203.0.113.1', vlan: 1, nat: true, mac: '02:00:00:00:01:01', routes: [{ prefix: '0.0.0.0/0', nextHop: '203.0.113.1' }], acls: [], dnsRecords: [] },
+  firewall: {
+    ip: '203.0.113.2',
+    mask: '255.255.255.0',
+    gateway: '203.0.113.1',
+    vlan: 1,
+    nat: true,
+    mac: '02:00:00:00:FF:01',
+    routes: [{ prefix: '0.0.0.0/0', nextHop: '203.0.113.1' }],
+    acls: [
+      { id: 'a1', action: 'allow', proto: 'DNS', port: 53 },
+      { id: 'a2', action: 'allow', proto: 'HTTP', port: 443 },
+      { id: 'a3', action: 'allow', proto: 'ICMP', port: 0 },
+    ],
+    dnsRecords: [],
+  },
+  dns: {
+    ip: '8.8.8.8',
+    mask: '255.255.255.0',
+    gateway: '203.0.113.1',
+    vlan: 1,
+    nat: false,
+    mac: '02:00:00:00:53:08',
+    routes: [],
+    acls: [],
+    dnsRecords: [{ host: 'app.opennet.lab', ip: '198.51.100.40' }],
+  },
+  server: { ip: '198.51.100.40', mask: '255.255.255.0', gateway: '198.51.100.1', vlan: 20, nat: false, mac: '02:00:00:00:80:40', routes: [], acls: [], dnsRecords: [] },
+  cloud: { ip: '203.0.113.1', mask: '255.255.255.0', gateway: '', vlan: 1, nat: false, mac: '02:00:00:AA:00:01', routes: [{ prefix: '0.0.0.0/0', nextHop: '198.51.100.40' }], acls: [], dnsRecords: [] },
+};
+
+export const STARTER_TOPOLOGIES = [
+  {
+    id: 'home-lan',
+    name: 'Home LAN + NAT',
+    description: 'Clean home subnet behind NAT router reaching ISP, DNS & Web Server.',
+    defaultSrc: 'pc1',
+    defaultDst: 'web1',
+    defaultProto: 'HTTP',
+    nodes: [
+      { id: 'pc1', type: 'pc', name: 'Laptop-01', x: 110, y: 240, ip: '192.168.1.20', mask: '255.255.255.0', gateway: '192.168.1.1', vlan: 1, nat: false, mac: '02:1A:2B:3C:01:20', routes: [], acls: [], dnsRecords: [] },
+      { id: 'sw1', type: 'switch', name: 'LAN-SW1', x: 265, y: 240, ip: '192.168.1.2', mask: '255.255.255.0', gateway: '192.168.1.1', vlan: 1, nat: false, mac: '02:1A:2B:3C:00:02', routes: [], acls: [], dnsRecords: [] },
+      { id: 'rtr1', type: 'router', name: 'NAT-RTR', x: 430, y: 240, ip: '192.168.1.1', mask: '255.255.255.0', gateway: '203.0.113.1', vlan: 1, nat: true, mac: '02:1A:2B:3C:00:01', routes: [{ prefix: '0.0.0.0/0', nextHop: '203.0.113.1' }], acls: [], dnsRecords: [] },
+      { id: 'isp1', type: 'cloud', name: 'ISP-Core', x: 600, y: 240, ip: '203.0.113.1', mask: '255.255.255.0', gateway: '', vlan: 1, nat: false, mac: '02:FF:00:00:00:01', routes: [], acls: [], dnsRecords: [] },
+      { id: 'dns1', type: 'dns', name: 'DNS-Resolver', x: 755, y: 145, ip: '8.8.8.8', mask: '255.255.255.0', gateway: '203.0.113.1', vlan: 1, nat: false, mac: '02:FF:00:00:00:53', routes: [], acls: [], dnsRecords: [{ host: 'app.opennet.lab', ip: '198.51.100.40' }, { host: 'portal.lab', ip: '198.51.100.40' }] },
+      { id: 'web1', type: 'server', name: 'Web-Server', x: 755, y: 330, ip: '198.51.100.40', mask: '255.255.255.0', gateway: '203.0.113.1', vlan: 1, nat: false, mac: '02:FF:00:00:00:80', routes: [], acls: [], dnsRecords: [] },
+    ],
+    links: [
+      { id: 'l1', a: 'pc1', b: 'sw1', type: 'wireless', status: 'up', mtu: 1500, latencyMs: 6, lossPct: 0 },
+      { id: 'l2', a: 'sw1', b: 'rtr1', type: 'ethernet', status: 'up', mtu: 1500, latencyMs: 1, lossPct: 0 },
+      { id: 'l3', a: 'rtr1', b: 'isp1', type: 'fiber', status: 'up', mtu: 1500, latencyMs: 12, lossPct: 0 },
+      { id: 'l4', a: 'isp1', b: 'dns1', type: 'fiber', status: 'up', mtu: 1500, latencyMs: 7, lossPct: 0 },
+      { id: 'l5', a: 'isp1', b: 'web1', type: 'fiber', status: 'up', mtu: 1500, latencyMs: 9, lossPct: 0 },
+    ],
+  },
+  {
+    id: 'multi-vlan',
+    name: 'Multi-VLAN Office',
+    description: 'VLAN 10 Engineering & VLAN 20 Finance routed via Router-on-a-Stick.',
+    defaultSrc: 'pc10',
+    defaultDst: 'pc20',
+    defaultProto: 'ICMP',
+    nodes: [
+      { id: 'pc10', type: 'pc', name: 'Eng-PC (V10)', x: 130, y: 150, ip: '10.10.10.15', mask: '255.255.255.0', gateway: '10.10.10.1', vlan: 10, nat: false, mac: '02:10:00:00:00:15', routes: [], acls: [], dnsRecords: [] },
+      { id: 'pc20', type: 'pc', name: 'Fin-PC (V20)', x: 130, y: 330, ip: '10.10.20.25', mask: '255.255.255.0', gateway: '10.10.20.1', vlan: 20, nat: false, mac: '02:20:00:00:00:25', routes: [], acls: [], dnsRecords: [] },
+      { id: 'sw1', type: 'switch', name: 'Trunk-SW', x: 340, y: 240, ip: '10.10.1.2', mask: '255.255.255.0', gateway: '10.10.10.1', vlan: 0, nat: false, mac: '02:AA:00:00:00:02', routes: [], acls: [], dnsRecords: [] },
+      { id: 'rtr1', type: 'router', name: 'ROAS-RTR', x: 540, y: 240, ip: '10.10.10.1', mask: '255.255.255.0', gateway: '10.10.99.1', vlan: 0, nat: true, mac: '02:AA:00:00:00:01', routes: [{ prefix: '10.10.20.0/24', nextHop: '10.10.20.1' }, { prefix: '0.0.0.0/0', nextHop: '10.10.99.1' }], acls: [], dnsRecords: [] },
+      { id: 'web1', type: 'server', name: 'Intranet-App', x: 740, y: 240, ip: '10.10.99.40', mask: '255.255.255.0', gateway: '10.10.99.1', vlan: 99, nat: false, mac: '02:99:00:00:00:40', routes: [], acls: [], dnsRecords: [] },
+    ],
+    links: [
+      { id: 'l1', a: 'pc10', b: 'sw1', type: 'ethernet', status: 'up', mtu: 1500, latencyMs: 1, lossPct: 0 },
+      { id: 'l2', a: 'pc20', b: 'sw1', type: 'ethernet', status: 'up', mtu: 1500, latencyMs: 1, lossPct: 0 },
+      { id: 'l3', a: 'sw1', b: 'rtr1', type: 'fiber', status: 'up', mtu: 1500, latencyMs: 2, lossPct: 0 },
+      { id: 'l4', a: 'rtr1', b: 'web1', type: 'fiber', status: 'up', mtu: 9000, latencyMs: 2, lossPct: 0 },
+    ],
+  },
+  {
+    id: 'dmz-fw',
+    name: 'DMZ + Firewall',
+    description: 'Perimeter firewall inspecting traffic between Internet, DMZ Web, and LAN.',
+    defaultSrc: 'isp1',
+    defaultDst: 'dmz1',
+    defaultProto: 'HTTP',
+    nodes: [
+      { id: 'isp1', type: 'cloud', name: 'Internet', x: 130, y: 240, ip: '203.0.113.10', mask: '255.255.255.0', gateway: '', vlan: 1, nat: false, mac: '02:01:00:00:00:10', routes: [], acls: [], dnsRecords: [] },
+      { id: 'fw1', type: 'firewall', name: 'Edge-NGFW', x: 380, y: 240, ip: '203.0.113.1', mask: '255.255.255.0', gateway: '', vlan: 1, nat: true, mac: '02:FF:FF:00:00:01', routes: [{ prefix: '0.0.0.0/0', nextHop: '172.16.0.1' }], acls: [{ id: 'a1', action: 'allow', proto: 'HTTP', port: 443 }, { id: 'a2', action: 'allow', proto: 'DNS', port: 53 }, { id: 'a3', action: 'deny', proto: 'ICMP', port: 0 }], dnsRecords: [] },
+      { id: 'dmz1', type: 'server', name: 'DMZ-Web', x: 640, y: 145, ip: '172.16.0.40', mask: '255.255.255.0', gateway: '172.16.0.1', vlan: 50, nat: false, mac: '02:50:00:00:00:40', routes: [], acls: [], dnsRecords: [] },
+      { id: 'lan1', type: 'pc', name: 'Admin-PC', x: 640, y: 335, ip: '10.0.10.22', mask: '255.255.255.0', gateway: '10.0.10.1', vlan: 10, nat: false, mac: '02:10:00:00:00:22', routes: [], acls: [], dnsRecords: [] },
+    ],
+    links: [
+      { id: 'l1', a: 'isp1', b: 'fw1', type: 'fiber', status: 'up', mtu: 1500, latencyMs: 14, lossPct: 0 },
+      { id: 'l2', a: 'fw1', b: 'dmz1', type: 'ethernet', status: 'up', mtu: 1500, latencyMs: 2, lossPct: 0 },
+      { id: 'l3', a: 'fw1', b: 'lan1', type: 'ethernet', status: 'up', mtu: 1500, latencyMs: 2, lossPct: 0 },
+    ],
+  },
+  {
+    id: 'broken-ent',
+    name: 'Broken Enterprise Network',
+    description: 'Diagnose & fix: down link, MTU 1200B tunnel, bad firewall DENY, and missing gateway!',
+    defaultSrc: 'pc1',
+    defaultDst: 'web1',
+    defaultProto: 'HTTP',
+    nodes: [
+      { id: 'pc1', type: 'pc', name: 'Branch-PC', x: 110, y: 240, ip: '10.20.1.30', mask: '255.255.255.0', gateway: '10.20.1.99', vlan: 10, nat: false, mac: '02:20:10:00:00:30', routes: [], acls: [], dnsRecords: [] },
+      { id: 'sw1', type: 'switch', name: 'Access-SW', x: 265, y: 240, ip: '10.20.1.2', mask: '255.255.255.0', gateway: '10.20.1.1', vlan: 10, nat: false, mac: '02:20:10:00:00:02', routes: [], acls: [], dnsRecords: [] },
+      { id: 'fw1', type: 'firewall', name: 'Broken-FW', x: 455, y: 240, ip: '10.20.1.1', mask: '255.255.255.0', gateway: '198.51.100.1', vlan: 10, nat: true, mac: '02:FF:20:00:00:01', routes: [{ prefix: '0.0.0.0/0', nextHop: '198.51.100.1' }], acls: [{ id: 'a1', action: 'deny', proto: 'HTTP', port: 443 }, { id: 'a2', action: 'allow', proto: 'ICMP', port: 0 }], dnsRecords: [] },
+      { id: 'rtr1', type: 'router', name: 'WAN-RTR', x: 620, y: 240, ip: '198.51.100.1', mask: '255.255.255.0', gateway: '198.51.100.40', vlan: 1, nat: false, mac: '02:AA:51:00:00:01', routes: [{ prefix: '198.51.100.0/24', nextHop: '198.51.100.40' }], acls: [], dnsRecords: [] },
+      { id: 'web1', type: 'server', name: 'Prod-API', x: 775, y: 240, ip: '198.51.100.40', mask: '255.255.255.0', gateway: '198.51.100.1', vlan: 1, nat: false, mac: '02:BB:51:00:00:40', routes: [], acls: [], dnsRecords: [] },
+    ],
+    links: [
+      { id: 'l1', a: 'pc1', b: 'sw1', type: 'ethernet', status: 'up', mtu: 1500, latencyMs: 2, lossPct: 0 },
+      { id: 'l2', a: 'sw1', b: 'fw1', type: 'ethernet', status: 'up', mtu: 1500, latencyMs: 2, lossPct: 0 },
+      { id: 'l3', a: 'fw1', b: 'rtr1', type: 'fiber', status: 'up', mtu: 1200, latencyMs: 28, lossPct: 0 },
+      { id: 'l4', a: 'rtr1', b: 'web1', type: 'fiber', status: 'down', mtu: 1500, latencyMs: 10, lossPct: 0 },
+    ],
+  },
+];

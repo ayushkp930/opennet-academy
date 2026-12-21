@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   Terminal,
 } from 'lucide-react';
 import FaultInjectorBar, { FAULT_DEFS } from './FaultInjectorBar.jsx';
@@ -90,13 +91,40 @@ export default function SimShell({
   const { step, setStep, playing, setPlaying, speed, setSpeed, prev, next, reset, prefersReduced } =
     timeline;
   const [injectedFault, setInjectedFault] = useState('none');
+  const [showEditor, setShowEditor] = useState(false);
+  const [cfgTtl, setCfgTtl] = useState(64);
+  const [cfgPort, setCfgPort] = useState(443);
+  const [cfgTls, setCfgTls] = useState(true);
+  const [cfgMfa, setCfgMfa] = useState(true);
+  const [cfgAudit, setCfgAudit] = useState(true);
+  const [cfgRisk, setCfgRisk] = useState(3);
   const logBoxRef = useRef(null);
 
+  const isNetworkSim = /OSI|TCP\/IP/i.test(badge || '');
+
+  const liveEditWarnings = useMemo(() => {
+    const out = [];
+    if (isNetworkSim) {
+      if (cfgTtl <= 1) out.push({ t: 'CFG', tone: 'error', msg: `TTL=${cfgTtl} expired before reaching destination (ICMP 11/0 Time Exceeded)!` });
+      if (cfgPort === 23) out.push({ t: 'CFG', tone: 'warn', msg: `Port 23 (Telnet) is plaintext — flagged insecure; prefer SSH :22 or HTTPS :443.` });
+      if (!cfgTls) out.push({ t: 'CFG', tone: 'error', msg: `TLS 1.3 disabled — payload traverses the wire in cleartext!` });
+    } else {
+      if (!cfgTls) out.push({ t: 'POL', tone: 'error', msg: `CONTROL OFF [Encryption]: TLS 1.3 disabled — data exposed in transit!` });
+      if (!cfgMfa) out.push({ t: 'POL', tone: 'error', msg: `CONTROL OFF [MFA]: Single-factor auth active — unauthorized access risk!` });
+      if (!cfgAudit) out.push({ t: 'POL', tone: 'warn', msg: `CONTROL OFF [Audit Log]: SIEM logging disabled — compliance blind spot!` });
+      if (cfgRisk >= 8) out.push({ t: 'RSK', tone: 'error', msg: `RISK SCORE ${cfgRisk}/10 (CRITICAL): Escalation & compensating control required!` });
+    }
+    return out;
+  }, [isNetworkSim, cfgTtl, cfgPort, cfgTls, cfgMfa, cfgAudit, cfgRisk]);
+
   const mergedLogs = useMemo(() => {
-    if (injectedFault === 'none' || !FAULT_DEFS[injectedFault]?.log) return logs;
-    const tone = injectedFault === 'mtu_blackhole' ? 'warn' : injectedFault === 'dns_failure' ? 'crypto' : 'error';
-    return [...logs, { t: 'INJ', tone, msg: FAULT_DEFS[injectedFault].log }];
-  }, [logs, injectedFault]);
+    const out = [...logs, ...liveEditWarnings];
+    if (injectedFault !== 'none' && FAULT_DEFS[injectedFault]?.log) {
+      const tone = injectedFault === 'mtu_blackhole' ? 'warn' : injectedFault === 'dns_failure' || injectedFault === 'dns_poisoning' ? 'crypto' : 'error';
+      out.push({ t: 'INJ', tone, msg: FAULT_DEFS[injectedFault].log });
+    }
+    return out;
+  }, [logs, liveEditWarnings, injectedFault]);
 
   useEffect(() => {
     if (logBoxRef.current) {
@@ -104,10 +132,15 @@ export default function SimShell({
     }
   }, [mergedLogs.length, step]);
 
-  const effectiveAccent = injectedFault !== 'none' ? FAULT_DEFS[injectedFault].color : accentColor;
+  const effectiveAccent =
+    injectedFault !== 'none'
+      ? FAULT_DEFS[injectedFault].color
+      : liveEditWarnings.some((w) => w.tone === 'error')
+        ? '#F87171'
+        : accentColor;
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#17191C]">
+    <div className="hx-card overflow-hidden rounded-xl">
       {/* Header Bar */}
       <div className="flex flex-col gap-3 border-b border-white/[0.06] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="min-w-0">
@@ -137,6 +170,19 @@ export default function SimShell({
 
         <div className="flex flex-wrap items-center gap-2">
           {headerExtras}
+          <button
+            type="button"
+            aria-pressed={showEditor}
+            onClick={() => setShowEditor((v) => !v)}
+            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+              showEditor
+                ? 'border-[#22D3EE] bg-[#22D3EE]/18 text-[#22D3EE]'
+                : 'border-slate-400/20 bg-[#070D19] text-[#CBD5E1] hover:border-[#22D3EE]/50'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Edit Controls
+          </button>
           {onToggleFailure && (
             <button
               type="button"
@@ -153,6 +199,83 @@ export default function SimShell({
           )}
         </div>
       </div>
+
+      {/* Click-to-Edit Live Controls Drawer inside every Visual Lab simulator */}
+      {showEditor && (
+        <div className="border-b border-slate-400/15 bg-[#0A1222] px-4 py-3 sm:px-6">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#22D3EE]">
+              Live Edit:
+            </span>
+            {isNetworkSim ? (
+              <>
+                <label className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#CBD5E1]">
+                  TTL
+                  <input
+                    type="number"
+                    min={0}
+                    max={128}
+                    value={cfgTtl}
+                    onChange={(e) => setCfgTtl(Math.max(0, Math.min(128, Number(e.target.value) || 0)))}
+                    className="w-16 rounded-lg border border-slate-400/20 bg-[#070D19] px-2 py-1 font-mono text-xs text-white"
+                  />
+                </label>
+                <label className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#CBD5E1]">
+                  Dst Port
+                  <select
+                    value={cfgPort}
+                    onChange={(e) => setCfgPort(Number(e.target.value))}
+                    className="rounded-lg border border-slate-400/20 bg-[#070D19] px-2 py-1 font-mono text-xs text-white"
+                  >
+                    <option value={443}>443 (HTTPS)</option>
+                    <option value={22}>22 (SSH)</option>
+                    <option value={53}>53 (DNS)</option>
+                    <option value={23}>23 (Telnet — Insecure)</option>
+                  </select>
+                </label>
+              </>
+            ) : (
+              <label className="inline-flex items-center gap-2 font-mono text-[11px] text-[#CBD5E1]">
+                Risk Score: <strong className={cfgRisk >= 8 ? 'text-[#F87171]' : cfgRisk >= 5 ? 'text-[#FBBF24]' : 'text-[#34D399]'}>{cfgRisk}/10</strong>
+                <input
+                  type="range"
+                  min={1}
+                  max={10}
+                  value={cfgRisk}
+                  onChange={(e) => setCfgRisk(Number(e.target.value))}
+                  className="w-24 accent-[#22D3EE]"
+                />
+              </label>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setCfgTls((v) => !v)}
+              className={`rounded-full border px-2.5 py-1 font-mono text-[10px] font-bold ${cfgTls ? 'border-[#34D399]/60 bg-[#34D399]/15 text-[#34D399]' : 'border-[#F87171]/60 bg-[#F87171]/15 text-[#F87171]'}`}
+            >
+              TLS 1.3: {cfgTls ? 'ON' : 'OFF'}
+            </button>
+            {!isNetworkSim && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setCfgMfa((v) => !v)}
+                  className={`rounded-full border px-2.5 py-1 font-mono text-[10px] font-bold ${cfgMfa ? 'border-[#34D399]/60 bg-[#34D399]/15 text-[#34D399]' : 'border-[#F87171]/60 bg-[#F87171]/15 text-[#F87171]'}`}
+                >
+                  MFA: {cfgMfa ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCfgAudit((v) => !v)}
+                  className={`rounded-full border px-2.5 py-1 font-mono text-[10px] font-bold ${cfgAudit ? 'border-[#34D399]/60 bg-[#34D399]/15 text-[#34D399]' : 'border-[#FBBF24]/60 bg-[#FBBF24]/15 text-[#FBBF24]'}`}
+                >
+                  Audit Log: {cfgAudit ? 'ON' : 'OFF'}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Main Stage */}
       <div className="terminal-grid relative px-3 py-4 sm:px-6 sm:py-5">

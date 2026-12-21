@@ -144,11 +144,11 @@ export default function HomePage() {
                 <span className="truncate">Resume S{String(mp.currentStep).padStart(2, '0')}</span>
               </Link>
               <Link
-                to="/learn?tab=lab"
-                className="hx-nested flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-medium text-[#E5E7EB] transition hover:bg-[#272B31]"
+                to="/tracer"
+                className="hx-nested flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-medium text-[#E5E7EB] transition hover:bg-[#1A2742]"
               >
                 <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#22D3EE]" />
-                <span className="truncate">Visual Lab</span>
+                <span className="truncate">Packet Tracer</span>
               </Link>
               <Link
                 to="/account"

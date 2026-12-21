@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Activity,
   Award,
@@ -8,7 +8,6 @@ import {
   RefreshCw,
   Scale,
   Shield,
-  ShieldCheck,
   Stethoscope,
   Wrench,
 } from 'lucide-react';
@@ -24,51 +23,50 @@ import NistCsfSim from './NistCsfSim.jsx';
 import DpdpSim from './DpdpSim.jsx';
 
 const SIMS = [
-  { id: 'builder', title: 'Packet Builder', badge: 'Sandbox', subtitle: 'Edit IPs, ports, DSCP, TTL & flags; trace live hops & ACLs.', color: '#D9F269', icon: Wrench, Component: PacketBuilderSandbox },
-  { id: 'osi', title: 'OSI Model', badge: '7 Layers', subtitle: 'L7→L1 header wrap, wire transit & L1→L7 strip + FCS test.', color: '#22D3EE', icon: Layers, Component: OsiSim },
-  { id: 'tcpip', title: 'TCP/IP Model', badge: '4 Layers', subtitle: 'OSI mapping + TCP 3-way handshake vs UDP loss toggle.', color: '#22D3EE', icon: Activity, Component: TcpIpSim },
-  { id: 'pcidss', title: 'PCI-DSS v4.0', badge: 'Payments', subtitle: 'PAN → TOK_9X8A vault flow, TLS 1.3 & violation alert.', color: '#A855F7', icon: CreditCard, Component: PciDssSim },
-  { id: 'gdpr', title: 'GDPR', badge: 'EU Privacy', subtitle: 'Consent, Right to Erasure & 72h breach notification timer.', color: '#34D399', icon: Globe, Component: GdprSim },
-  { id: 'hipaa', title: 'HIPAA', badge: 'Healthcare', subtitle: 'MFA + RBAC gate, ePHI vault & immutable SIEM audit.', color: '#34D399', icon: Stethoscope, Component: HipaaSim },
-  { id: 'iso27001', title: 'ISO/IEC 27001', badge: 'PDCA / ISMS', subtitle: 'Circular PDCA state machine & Annex A risk reduction.', color: '#FBBF24', icon: RefreshCw, Component: Iso27001Sim },
-  { id: 'soc2', title: 'SOC 2 Type II', badge: 'Trust TSC', subtitle: '5 Trust Services Criteria evidence & offboarding exception.', color: '#34D399', icon: Award, Component: Soc2Sim },
-  { id: 'nistcsf', title: 'NIST CSF 2.0', badge: '6 Functions', subtitle: 'Govern → Identify → Protect → Detect → Respond → Recover.', color: '#22D3EE', icon: Shield, Component: NistCsfSim },
-  { id: 'dpdp', title: 'India DPDP Act', badge: 'DPDP 2023', subtitle: 'Itemized consent, Consent Manager erasure & DPB breach notice.', color: '#A855F7', icon: Scale, Component: DpdpSim },
+  { id: 'builder', title: 'Packet Builder', color: '#D9F269', icon: Wrench, Component: PacketBuilderSandbox },
+  { id: 'osi', title: 'OSI Model', color: '#22D3EE', icon: Layers, Component: OsiSim },
+  { id: 'tcpip', title: 'TCP/IP', color: '#22D3EE', icon: Activity, Component: TcpIpSim },
+  { id: 'pcidss', title: 'PCI-DSS v4.0', color: '#A855F7', icon: CreditCard, Component: PciDssSim },
+  { id: 'gdpr', title: 'GDPR', color: '#34D399', icon: Globe, Component: GdprSim },
+  { id: 'hipaa', title: 'HIPAA', color: '#34D399', icon: Stethoscope, Component: HipaaSim },
+  { id: 'iso27001', title: 'ISO 27001', color: '#FBBF24', icon: RefreshCw, Component: Iso27001Sim },
+  { id: 'soc2', title: 'SOC 2', color: '#34D399', icon: Award, Component: Soc2Sim },
+  { id: 'nistcsf', title: 'NIST CSF 2.0', color: '#22D3EE', icon: Shield, Component: NistCsfSim },
+  { id: 'dpdp', title: 'India DPDP', color: '#A855F7', icon: Scale, Component: DpdpSim },
 ];
 
-export default function VisualLab({ initialSim = 'builder' }) {
+/**
+ * Full-focus Visual Lab: NO 10-card wall above the canvas!
+ * Simulator selection lives in the Left Sidebar (desktop) and this sleek
+ * single-row scrollable switcher pill bar (mobile + quick switching).
+ */
+export default function VisualLab({ initialSim = 'builder', onSelectSim }) {
   const [activeId, setActiveId] = useState(
     SIMS.some((s) => s.id === initialSim) ? initialSim : 'builder',
   );
+
+  useEffect(() => {
+    if (SIMS.some((s) => s.id === initialSim)) {
+      setActiveId(initialSim);
+    }
+  }, [initialSim]);
+
+  const select = (id) => {
+    setActiveId(id);
+    onSelectSim?.(id);
+  };
+
   const current = SIMS.find((s) => s.id === activeId) || SIMS[0];
   const ActiveComponent = current.Component;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#17191C] px-4 py-3.5 sm:px-5">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#22D3EE]/12 text-[#22D3EE]">
-            <ShieldCheck className="h-4.5 w-4.5" />
-          </span>
-          <div>
-            <h2 className="text-sm font-semibold text-[#F3F4F6] sm:text-[15px]">
-              Visual Lab: Packet Builder, Models &amp; Compliance Simulators (10 Live Tools)
-            </h2>
-            <p className="text-[11.5px] text-[#7A808A]">
-              All simulators include the FaultInjectorBar (Link Down, MTU Blackhole, DNS Fail, Policy Block)
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-[#8B919C]">
-          <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#22D3EE]" />Packets/OSI</span>
-          <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#34D399]" />Compliant</span>
-          <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#A855F7]" />Crypto/DPDP</span>
-          <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#F87171]" />Violation</span>
-        </div>
-      </div>
-
-      {/* 10 Click-to-Run Cards */}
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+    <div className="space-y-4">
+      {/* Compact single-row scrollable pill switcher (eliminates stacked 10-card wall) */}
+      <div
+        role="tablist"
+        aria-label="Visual Lab simulator switcher"
+        className="flex items-center gap-1.5 overflow-x-auto rounded-xl border border-slate-400/15 bg-[#0E172A]/85 p-1.5 backdrop-blur-md"
+      >
         {SIMS.map((sim) => {
           const Icon = sim.icon;
           const active = sim.id === activeId;
@@ -76,29 +74,24 @@ export default function VisualLab({ initialSim = 'builder' }) {
             <button
               key={sim.id}
               type="button"
-              onClick={() => setActiveId(sim.id)}
-              aria-pressed={active}
-              className={`flex flex-col justify-between rounded-2xl border p-3.5 text-left transition ${
-                active ? 'bg-[#1F2227]' : 'border-white/[0.07] bg-[#17191C] hover:border-white/20 hover:bg-[#1B1E22]'
+              role="tab"
+              aria-selected={active}
+              onClick={() => select(sim.id)}
+              className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition ${
+                active
+                  ? 'bg-[#070D19] text-white'
+                  : 'border-transparent text-[#94A3B8] hover:bg-white/[0.05] hover:text-[#F1F5F9]'
               }`}
-              style={active ? { borderColor: sim.color, boxShadow: `0 0 18px -6px ${sim.color}80` } : undefined}
+              style={active ? { borderColor: sim.color, color: sim.color } : undefined}
             >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <Icon className="h-4 w-4 shrink-0" style={{ color: active ? sim.color : '#7A808A' }} />
-                  <span className="rounded-full px-2 py-0.5 font-mono text-[9.5px] font-semibold" style={{ color: sim.color, backgroundColor: `${sim.color}16` }}>
-                    {sim.badge}
-                  </span>
-                </div>
-                <div className="mt-2 text-xs font-semibold text-[#F3F4F6] sm:text-sm">{sim.title}</div>
-                <p className="mt-1 text-[10.5px] leading-relaxed text-[#8B919C] line-clamp-2">{sim.subtitle}</p>
-              </div>
-              {active && <div className="mt-2 font-mono text-[9.5px] font-semibold" style={{ color: sim.color }}>● Active</div>}
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span>{sim.title}</span>
             </button>
           );
         })}
       </div>
 
+      {/* Full-focus active interactive canvas immediately above the fold */}
       <ActiveComponent key={current.id} />
     </div>
   );
