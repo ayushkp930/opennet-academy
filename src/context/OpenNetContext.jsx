@@ -185,7 +185,7 @@ export function OpenNetProvider({ children }) {
     async (holderNameInput) => {
       const mp = getMasterProgress(state);
       if (!mp.eligible) {
-        showToast('Complete all 24/24 steps, quizzes (≥80%), and challenges first.', 'warning');
+        showToast(`Complete all ${mp.totalSteps}/${mp.totalSteps} steps, quizzes (≥80%), and challenges first.`, 'warning');
         return null;
       }
       const name = String(holderNameInput || state.learnerName || '').trim();

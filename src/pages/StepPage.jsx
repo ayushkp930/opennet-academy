@@ -101,7 +101,7 @@ export default function StepPage() {
     <div className="page-shell px-4 py-7 sm:px-6 lg:px-8 xl:px-10 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link to="/learn" className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-cyan-300">
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to 24-Step Path
+          <ArrowLeft className="h-3.5 w-3.5" /> Back to {TOTAL_STEPS}-Step Path
         </Link>
         <button
           type="button"
@@ -192,7 +192,7 @@ export default function StepPage() {
             </div>
             <p className="mt-0.5 text-sm text-white">
               {stepNumber === TOTAL_STEPS
-                ? 'You completed the entire 24-step curriculum! Visit Account to claim your Master Certificate.'
+                ? `You completed the entire ${TOTAL_STEPS}-step curriculum! Visit Account to claim your Master Certificate.`
                 : `Step ${stepNumber + 1} is now unlocked.`}
             </p>
           </div>

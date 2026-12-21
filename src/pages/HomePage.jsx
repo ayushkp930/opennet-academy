@@ -35,15 +35,15 @@ export default function HomePage() {
     0,
   );
 
-  // Build 7-segment Step Mastery bar data from actual user progress (clean non-zero baseline rails)
+  // Build 7-segment Step Mastery bar data spanning ALL 30 steps
   const barSegments = [
-    { label: 'S1–4', range: [1, 2, 3, 4] },
-    { label: 'S5–8', range: [5, 6, 7, 8] },
-    { label: 'S9–12', range: [9, 10, 11, 12] },
-    { label: 'S13–15', range: [13, 14, 15] },
-    { label: 'S16–18', range: [16, 17, 18] },
-    { label: 'S19–21', range: [19, 20, 21] },
-    { label: 'S22–24', range: [22, 23, 24] },
+    { label: 'S1–5', range: [1, 2, 3, 4, 5] },
+    { label: 'S6–10', range: [6, 7, 8, 9, 10] },
+    { label: 'S11–14', range: [11, 12, 13, 14] },
+    { label: 'S15–18', range: [15, 16, 17, 18] },
+    { label: 'S19–22', range: [19, 20, 21, 22] },
+    { label: 'S23–26', range: [23, 24, 25, 26] },
+    { label: 'S27–30', range: [27, 28, 29, 30] },
   ].map((seg) => {
     const done = seg.range.reduce((acc, n) => acc + (getStepGateStatus(state, n).gatesPassed / 3), 0);
     const pct = Math.round((done / seg.range.length) * 100);
@@ -81,7 +81,7 @@ export default function HomePage() {
             Network Command
           </h1>
           <p className="mt-1 text-xs text-[#7A808A] sm:text-[13px]">
-            {todayStr} · Free 24-step sequential mastery · {user ? 'Cloud synced' : cloudEnabled ? 'Signed out' : 'Local learning mode'}
+            {todayStr} · Free {TOTAL_STEPS}-step sequential mastery · {user ? 'Cloud synced' : cloudEnabled ? 'Signed out' : 'Local learning mode'}
           </p>
         </div>
 
@@ -91,7 +91,7 @@ export default function HomePage() {
             className="hx-btn-ghost inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium sm:text-[13px]"
           >
             <Route className="h-3.5 w-3.5 text-[#9CA3AF]" />
-            24-Step Board
+            {TOTAL_STEPS}-Step Board
           </Link>
           <Link
             to="/verify"
@@ -127,11 +127,11 @@ export default function HomePage() {
                 <span className="truncate">Resume S{String(mp.currentStep).padStart(2, '0')}</span>
               </Link>
               <Link
-                to="/learn"
+                to="/learn?tab=lab"
                 className="hx-nested flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-medium text-[#E5E7EB] transition hover:bg-[#272B31]"
               >
-                <Route className="h-3.5 w-3.5 shrink-0 text-[#22D3EE]" />
-                <span className="truncate">Path Board</span>
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#22D3EE]" />
+                <span className="truncate">Visual Lab</span>
               </Link>
               <Link
                 to="/account"
@@ -150,7 +150,7 @@ export default function HomePage() {
                 <AlertCircle className="h-4 w-4 text-[#F59E0B]" />
                 <h2 className="text-[14px] font-medium text-[#F3F4F6]">Master Gate Queue</h2>
                 <span className="rounded-full bg-[#25282E] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#D1D5DB] tabular-nums">
-                  {3 - (mp.eligible ? 3 : [mp.slidesStepsDone === 24, mp.quizzesPassed === 24, mp.challengesPassed === 24].filter(Boolean).length)}
+                  {3 - (mp.eligible ? 3 : [mp.slidesStepsDone === TOTAL_STEPS, mp.quizzesPassed === TOTAL_STEPS, mp.challengesPassed === TOTAL_STEPS].filter(Boolean).length)}
                 </span>
               </div>
               <Link to="/account" className="text-xs text-[#7A808A] hover:text-[#F3F4F6]">
@@ -161,23 +161,23 @@ export default function HomePage() {
             <div className="mt-3.5 space-y-2.5">
               <GateRow
                 title="View 100% of lesson slides"
-                meta={`${totalSlidesViewed} / ${TOTAL_SLIDES} slides viewed across 24 steps`}
+                meta={`${totalSlidesViewed} / ${TOTAL_SLIDES} slides viewed across ${TOTAL_STEPS} steps`}
                 status={mp.slidesStepsDone === TOTAL_STEPS ? 'done' : 'active'}
-                badge={`${mp.slidesStepsDone}/24`}
+                badge={`${mp.slidesStepsDone}/${TOTAL_STEPS}`}
                 to={startHref}
               />
               <GateRow
                 title="Pass every step quiz (≥80%)"
                 meta="Detailed explanations shown for every question"
                 status={mp.quizzesPassed === TOTAL_STEPS ? 'done' : 'warn'}
-                badge={`${mp.quizzesPassed}/24`}
+                badge={`${mp.quizzesPassed}/${TOTAL_STEPS}`}
                 to={`${startHref}?tab=quiz`}
               />
               <GateRow
-                title="Verify all 24 hands-on challenges"
-                meta="CIDR, VLAN, Wireshark, eBPF, RPKI & P2P labs"
+                title={`Verify all ${TOTAL_STEPS} hands-on challenges`}
+                meta="Control plane, CUBIC/BBR, DNSSEC, Telemetry & DPDP labs"
                 status={mp.challengesPassed === TOTAL_STEPS ? 'done' : 'crit'}
-                badge={`${mp.challengesPassed}/24`}
+                badge={`${mp.challengesPassed}/${TOTAL_STEPS}`}
                 to={`${startHref}?tab=challenge`}
               />
             </div>
@@ -188,7 +188,7 @@ export default function HomePage() {
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[14px] font-medium text-[#F3F4F6]">Sequential Queue</h2>
               <Link to="/learn" className="text-xs text-[#7A808A] hover:text-[#F3F4F6]">
-                See all 24
+                See all {TOTAL_STEPS}
               </Link>
             </div>
 
@@ -319,7 +319,7 @@ export default function HomePage() {
               </div>
 
               <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-[11px] text-[#7A808A]">
-                <span>Target: 24/24 + ≥80% avg</span>
+                <span>Target: {TOTAL_STEPS}/{TOTAL_STEPS} + ≥80% avg</span>
                 <Link to="/account" className="inline-flex items-center gap-1 font-medium text-[#D9F269] hover:underline">
                   Vault <ArrowRight className="h-3 w-3" />
                 </Link>

@@ -151,7 +151,7 @@ export async function renderCertificateCanvas(canvas, cert) {
 
   ctx.font = '400 21px Inter, system-ui, sans-serif';
   ctx.fillStyle = '#94A3B8';
-  ctx.fillText('Awarded for completing all 24 sequential steps, quizzes (≥80%), and practical labs to', W / 2, 392);
+  ctx.fillText('Presented upon completing 30/30 sequential steps, quizzes (≥80%), and practical labs to', W / 2, 392);
 
   // Holder Name with subtle cyan-to-gold gradient
   const ng = ctx.createLinearGradient(W * 0.25, 0, W * 0.75, 0);
@@ -185,7 +185,7 @@ export async function renderCertificateCanvas(canvas, cert) {
   const metrics = [
     ['OVERALL SCORE', `${cert.overallScore}%`],
     ['STANDING', scoreToGrade(cert.overallScore)],
-    ['STEPS VERIFIED', `${cert.stepsCompleted} / 24`],
+    ['STEPS VERIFIED', `${cert.stepsCompleted} / 30`],
     ['ISSUED ON', issued],
   ];
   const cw = 266;
@@ -256,7 +256,7 @@ export async function renderCertificateCanvas(canvas, cert) {
   ctx.stroke();
   ctx.font = '800 14px "JetBrains Mono", monospace';
   ctx.fillStyle = '#22D3EE';
-  ctx.fillText('24 / 24', W / 2, 934);
+  ctx.fillText('30 / 30', W / 2, 934);
   ctx.font = '700 11px "JetBrains Mono", monospace';
   ctx.fillStyle = '#FBBF24';
   ctx.fillText('MASTER', W / 2, 953);

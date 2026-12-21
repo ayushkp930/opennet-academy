@@ -1,23 +1,29 @@
-import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Check, Columns3, List, Lock, Play, RefreshCw } from 'lucide-react';
-import { STEP_REGISTRY } from '../data/stepRegistry.js';
+import { lazy, Suspense, useMemo } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Check, Columns3, FlaskConical, List, Lock, Play, RefreshCw } from 'lucide-react';
+import { STEP_REGISTRY, TOTAL_STEPS } from '../data/stepRegistry.js';
 import { useOpenNet } from '../context/OpenNetContext.jsx';
 import { getMasterProgress, getStepGateStatus, isStepUnlocked } from '../utils/progress.js';
 
+const VisualLab = lazy(() => import('../components/simulations/VisualLab.jsx'));
+
 /**
- * Exact Haulix Driver Management 3-Column Board adapted for the 24-step sequential path!
- * - `Board` view (default): 3 equal columns with signature top ambient glow washes:
- *     1. `Current`   (Cyan `#22D3EE` top wash)
- *     2. `Completed` (Emerald `#22C55E` top wash)
- *     3. `Locked`    (Violet `#7C6CF6` top wash — strictly NO skip/jump!)
- * - `List` view: compact sequential table/stepper for all 24 steps.
+ * Exact Haulix Driver Management 3-Column Board adapted for the 30-step sequential path,
+ * plus the integrated interactive Visual Lab (Models & Compliance Simulator) tab!
  */
 export default function LearnPage() {
   const { state, showToast } = useOpenNet();
   const navigate = useNavigate();
-  const [view, setView] = useState('board'); // 'board' | 'list'
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const view = rawTab === 'lab' ? 'lab' : rawTab === 'list' ? 'list' : 'board';
+  const simParam = searchParams.get('sim') || 'osi';
   const mp = useMemo(() => getMasterProgress(state), [state]);
+
+  const setView = (next) => {
+    if (next === 'board') setSearchParams({});
+    else setSearchParams({ tab: next });
+  };
 
   const enriched = useMemo(
     () =>
@@ -50,13 +56,13 @@ export default function LearnPage() {
             Learning Path
           </h1>
           <p className="mt-1 text-xs text-[#7A808A] sm:text-[13px]">
-            24 strictly sequential steps · {mp.completedSteps}/24 completed · Current: Step {String(mp.currentStep).padStart(2, '0')}
+            {TOTAL_STEPS} strictly sequential steps · {mp.completedSteps}/{TOTAL_STEPS} completed · Current: Step {String(mp.currentStep).padStart(2, '0')}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* View switcher (`Board | List`) */}
-          <div className="inline-flex rounded-full border border-white/[0.08] bg-[#17191C] p-1" role="tablist">
+          {/* View switcher (`Board | List | Visual Lab`) */}
+          <div className="inline-flex flex-wrap rounded-full border border-white/[0.08] bg-[#17191C] p-1" role="tablist">
             <button
               type="button"
               role="tab"
@@ -79,6 +85,19 @@ export default function LearnPage() {
             >
               <List className="h-3.5 w-3.5" /> List
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === 'lab'}
+              onClick={() => setView('lab')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                view === 'lab'
+                  ? 'bg-[#22D3EE]/18 text-[#22D3EE] ring-1 ring-inset ring-[#22D3EE]/40'
+                  : 'text-[#7A808A] hover:text-[#22D3EE]'
+              }`}
+            >
+              <FlaskConical className="h-3.5 w-3.5" /> Visual Lab
+            </button>
           </div>
 
           <Link
@@ -91,8 +110,18 @@ export default function LearnPage() {
         </div>
       </div>
 
-      {/* BOARD VIEW — 3 Haulix Ambient-Wash Columns */}
-      {view === 'board' ? (
+      {/* VIEW SWITCH: Visual Lab | Board | List */}
+      {view === 'lab' ? (
+        <Suspense
+          fallback={
+            <div className="hx-card flex min-h-[320px] items-center justify-center rounded-2xl">
+              <div className="h-7 w-7 animate-spin rounded-full border-2 border-white/10 border-t-[#22D3EE]" />
+            </div>
+          }
+        >
+          <VisualLab initialSim={simParam} />
+        </Suspense>
+      ) : view === 'board' ? (
         <div className="grid gap-4 lg:grid-cols-3">
           {/* Column 1: Active / Current (Cyan wash) */}
           <BoardColumn
@@ -104,7 +133,7 @@ export default function LearnPage() {
           >
             {current.length === 0 ? (
               <div className="hx-nested rounded-xl p-4 text-xs text-[#9CA3AF]">
-                All 24 steps completed! Claim your Master Certificate in Account.
+                All {TOTAL_STEPS} steps completed! Claim your Master Certificate in Account.
               </div>
             ) : (
               current.map((e) => (
@@ -150,7 +179,7 @@ export default function LearnPage() {
           </BoardColumn>
         </div>
       ) : (
-        /* LIST VIEW — Clean Full-Width 24-Step Table */
+        /* LIST VIEW — Clean Full-Width 30-Step Table */
         <div className="hx-card overflow-hidden rounded-2xl">
           <div className="divide-y divide-white/[0.06]">
             {enriched.map(({ meta, unlocked, gates }) => {

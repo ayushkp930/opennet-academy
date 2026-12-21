@@ -1,4 +1,4 @@
-export const TOTAL_STEPS = 24;
+export const TOTAL_STEPS = 30;
 
 export const STEP_REGISTRY = [
   { number: 1, slug: 'step01', title: 'Networking Basics & Topologies', subtitle: 'LAN, WAN, topologies, bandwidth vs latency, and core hardware.', slideCount: 5, quizCount: 6, preset: 'osi-encapsulation', loader: () => import('./steps/step01.js') },
@@ -24,7 +24,13 @@ export const STEP_REGISTRY = [
   { number: 21, slug: 'step21', title: 'Distributed Systems & Consensus', subtitle: 'CAP/FLP, partial synchrony, PoW, PoS finality, PBFT/HotStuff BFT networking.', slideCount: 5, quizCount: 6, preset: 'p2p-gossipsub', loader: () => import('./steps/step21.js') },
   { number: 22, slug: 'step22', title: 'Blockchain P2P: libp2p, DHT & GossipSub', subtitle: 'Multiaddr, Kademlia XOR DHT, GossipSub mesh/IHAVE/IWANT, DCUtR hole punching.', slideCount: 5, quizCount: 6, preset: 'p2p-gossipsub', loader: () => import('./steps/step22.js') },
   { number: 23, slug: 'step23', title: 'L2 Rollups, RPC Security & Eclipse/Sybil Defense', subtitle: 'Sequencer/DA networking, JSON-RPC rate limits, peer diversity & bucketing.', slideCount: 5, quizCount: 6, preset: 'p2p-gossipsub', loader: () => import('./steps/step23.js') },
-  { number: 24, slug: 'step24', title: 'Outage Forensics & Master Capstone', subtitle: 'Multi-layer incident response playbooks and final end-to-end capstone challenge.', slideCount: 5, quizCount: 8, preset: 'ebpf-xdp', loader: () => import('./steps/step24.js') },
+  { number: 24, slug: 'step24', title: 'Outage Forensics & Multi-Layer Triage', subtitle: 'Multi-layer incident response playbooks and live root-cause triage.', slideCount: 5, quizCount: 8, preset: 'ebpf-xdp', loader: () => import('./steps/step24.js') },
+  { number: 25, slug: 'step25', title: 'L2/L3 Control Plane: STP, OSPF, BGP, VRF & ECMP', subtitle: 'STP/RSTP root election, OSPF multi-area SPF, BGP attributes, VRFs, and ECMP hashing.', slideCount: 5, quizCount: 6, preset: 'osi-encapsulation', loader: () => import('./steps/step25.js') },
+  { number: 26, slug: 'step26', title: 'Transport Internals: CUBIC, BBR, SACK & Bufferbloat', subtitle: 'Loss- vs BDP-based congestion control, SACK recovery, PMTUD blackholes, and fq_codel/CAKE.', slideCount: 5, quizCount: 6, preset: 'tcp-handshake', loader: () => import('./steps/step26.js') },
+  { number: 27, slug: 'step27', title: 'Trust & Plumbing: DNSSEC, NTP/PTP, 802.1X & mTLS', subtitle: 'Cryptographic DNS validation, nanosecond PTP sync, 802.1X NAC, and SPIFFE workload identity.', slideCount: 5, quizCount: 6, preset: 'tls-mlkem', loader: () => import('./steps/step27.js') },
+  { number: 28, slug: 'step28', title: 'Specialized Fabrics: Storage, Multicast, VoIP & Fiber', subtitle: 'iSCSI/NFS/SMB traffic, IGMP/PIM multicast, RTP/VoIP jitter, PoE/802.3bt, and SMF/MMF/SFP optics.', slideCount: 5, quizCount: 6, preset: 'quic-migration', loader: () => import('./steps/step28.js') },
+  { number: 29, slug: 'step29', title: 'Telemetry: SNMP, NetFlow/IPFIX & eBPF Flow Logs', subtitle: 'Polling vs streaming telemetry, flow sampling tradeoffs, and zero-overhead kernel observability.', slideCount: 5, quizCount: 6, preset: 'ebpf-xdp', loader: () => import('./steps/step29.js') },
+  { number: 30, slug: 'step30', title: 'Governance: SOC 2, NIST CSF, India DPDP & Capstone', subtitle: 'SOC 2 TSC, NIST CSF 2.0, India DPDP Act 2023 consent/breach lifecycle, and final capstone.', slideCount: 5, quizCount: 8, preset: 'tls-mlkem', loader: () => import('./steps/step30.js') },
 ];
 
 export const STEP_MAP = Object.fromEntries(STEP_REGISTRY.map((s) => [s.number, s]));

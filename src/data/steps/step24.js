@@ -1,13 +1,13 @@
 export default {
   number: 24,
   slug: 'step24',
-  title: 'Outage Forensics & Master Capstone',
+  title: 'Outage Forensics & Multi-Layer Triage',
   preset: 'ebpf-xdp',
   hasSubnetCalc: false,
   objectives: [
     'Run structured bottom-up outage triage across L2/L3 routing, MTU/PMTUD, XDP, TLS/PQC, and P2P layers.',
     'Correlate kernel counters, packet captures, BGP/RPKI state, and consensus metrics before applying fixes.',
-    'Solve the multi-domain Final Master Capstone across CIDR, MSS, BGP, XDP, ML-KEM, and GossipSub.',
+    'Solve the multi-layer triage challenge across CIDR, MSS, BGP, XDP, ML-KEM, and GossipSub.',
   ],
   slides: [
     {

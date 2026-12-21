@@ -13,7 +13,7 @@
 create table if not exists public.step_progress (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
-  step_number smallint not null check (step_number between 1 and 24),
+  step_number smallint not null check (step_number between 1 and 30),
   slides_visited text[] not null default '{}',
   slides_done boolean not null default false,
   best_quiz_score smallint not null default 0 check (best_quiz_score between 0 and 100),
@@ -58,7 +58,7 @@ create table if not exists public.master_certificates (
   user_id uuid not null references auth.users (id) on delete cascade,
   holder_name text not null check (char_length(trim(holder_name)) between 2 and 80),
   overall_score smallint not null check (overall_score between 80 and 100),
-  steps_completed smallint not null check (steps_completed = 24),
+  steps_completed smallint not null check (steps_completed = 30),
   sha256_hash text not null check (char_length(sha256_hash) = 64),
   issued_at timestamptz not null default now(),
   revoked boolean not null default false,

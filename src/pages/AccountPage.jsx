@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useOpenNet } from '../context/OpenNetContext.jsx';
 import { getMasterProgress } from '../utils/progress.js';
+import { TOTAL_STEPS } from '../data/stepRegistry.js';
 import {
   listMfaFactors,
   sendPasswordReset,
@@ -265,9 +266,9 @@ export default function AccountPage() {
             <div>
               <h2 className="text-xl font-extrabold text-white">Master Certificate Vault</h2>
               <p className="text-xs text-slate-400 sm:text-sm">
-                Steps: <strong className="text-white">{mp.completedSteps}/24</strong> • Quizzes ≥80%:{' '}
-                <strong className="text-emerald-300">{mp.quizzesPassed}/24</strong> • Challenges:{' '}
-                <strong className="text-cyan-300">{mp.challengesPassed}/24</strong>
+                Steps: <strong className="text-white">{mp.completedSteps}/{TOTAL_STEPS}</strong> • Quizzes ≥80%:{' '}
+                <strong className="text-emerald-300">{mp.quizzesPassed}/{TOTAL_STEPS}</strong> • Challenges:{' '}
+                <strong className="text-cyan-300">{mp.challengesPassed}/{TOTAL_STEPS}</strong>
               </p>
             </div>
           </div>
@@ -294,7 +295,7 @@ export default function AccountPage() {
 
         {!mp.eligible && (
           <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-xs text-slate-400">
-            <span>Only one certificate exists on OpenNet Academy. Finish all 24 sequential steps to unlock it.</span>
+            <span>Only one certificate exists on OpenNet Academy. Finish all {TOTAL_STEPS} sequential steps to unlock it.</span>
             <Link to={`/step/${mp.currentStep}`} className="shrink-0 font-mono text-cyan-300 hover:underline">
               Resume Step {mp.currentStep} →
             </Link>

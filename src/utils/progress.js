@@ -36,7 +36,7 @@ export function isStepComplete(state, stepNumber) {
  * STRICT SEQUENTIAL LOCK:
  * Step 1 is always unlocked.
  * Step N (N >= 2) stays locked until Step N-1 has ALL 3 gates complete.
- * Returns the highest unlocked step number (1..24).
+ * Returns the highest unlocked step number (1..TOTAL_STEPS).
  */
 export function getHighestUnlockedStep(state) {
   for (let n = 1; n <= TOTAL_STEPS; n += 1) {

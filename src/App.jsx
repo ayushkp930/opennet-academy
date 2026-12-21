@@ -77,6 +77,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<HomePage />} />
               <Route path="/learn" element={<LearnPage />} />
+              <Route path="/lab" element={<Navigate to="/learn?tab=lab" replace />} />
               <Route path="/step/:num" element={<StepPage />} />
               <Route path="/verify" element={<VerifyPage />} />
               <Route path="/verify/:certId" element={<VerifyPage />} />
