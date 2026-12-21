@@ -249,6 +249,35 @@ export function OpenNetProvider({ children }) {
     }));
   }, []);
 
+  const recordDrillAttempt = useCallback((stepNumber, summary) => {
+    setState((prev) => ({
+      ...prev,
+      drillAttempts: {
+        ...(prev.drillAttempts || {}),
+        [stepNumber]: { ...summary, at: new Date().toISOString() },
+      },
+    }));
+  }, []);
+
+  const savePostmortem = useCallback(
+    (stepNumber, postmortem) => {
+      setState((prev) => ({
+        ...prev,
+        postmortems: {
+          ...(prev.postmortems || {}),
+          [stepNumber]: {
+            impact: String(postmortem.impact || '').trim(),
+            rootCause: String(postmortem.rootCause || '').trim(),
+            prevention: String(postmortem.prevention || '').trim(),
+            savedAt: new Date().toISOString(),
+          },
+        },
+      }));
+      showToast(`Step ${stepNumber} Postmortem saved!`, 'success');
+    },
+    [showToast],
+  );
+
   const setLearnerName = useCallback((name) => {
     setState((prev) => ({ ...prev, learnerName: name }));
   }, []);
@@ -365,6 +394,8 @@ export function OpenNetProvider({ children }) {
       recordChallengeRecovery,
       recordMissedFault,
       dismissRecap,
+      recordDrillAttempt,
+      savePostmortem,
       setLearnerName,
       saveProfileName,
       enterGuestMode,
@@ -390,6 +421,8 @@ export function OpenNetProvider({ children }) {
       recordChallengeRecovery,
       recordMissedFault,
       dismissRecap,
+      recordDrillAttempt,
+      savePostmortem,
       setLearnerName,
       saveProfileName,
       enterGuestMode,

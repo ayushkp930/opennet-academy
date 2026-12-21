@@ -17,6 +17,8 @@ export const DEFAULT_STATE = {
   missedFaults: {},
   stepMissedFaults: {},
   dismissedRecaps: {},
+  postmortems: {},
+  drillAttempts: {},
   steps: {
     // [stepNumber]: { slidesVisited: [], slidesDone: false, bestQuizScore: 0, quizAttempts: 0, challengePassed: false, challengeScore: 0, recoveryVerified: false, completedAt: null }
   },
@@ -40,6 +42,8 @@ export function loadLocalState() {
       missedFaults: parsed.missedFaults && typeof parsed.missedFaults === 'object' ? parsed.missedFaults : {},
       stepMissedFaults: parsed.stepMissedFaults && typeof parsed.stepMissedFaults === 'object' ? parsed.stepMissedFaults : {},
       dismissedRecaps: parsed.dismissedRecaps && typeof parsed.dismissedRecaps === 'object' ? parsed.dismissedRecaps : {},
+      postmortems: parsed.postmortems && typeof parsed.postmortems === 'object' ? parsed.postmortems : {},
+      drillAttempts: parsed.drillAttempts && typeof parsed.drillAttempts === 'object' ? parsed.drillAttempts : {},
       steps,
     };
   } catch {

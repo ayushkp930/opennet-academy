@@ -8,8 +8,10 @@ export default function ChallengeCard({
   passed = false,
   bestScore = 0,
   recoveryVerified = false,
+  savedPostmortem = null,
   onRecoveryVerified,
   onMissFault,
+  onSavePostmortem,
   onPass,
 }) {
   const [values, setValues] = useState({});
@@ -95,11 +97,13 @@ export default function ChallengeCard({
         stepNumber={stepNumber}
         drill={drill}
         recoveryVerified={localRecovered || recoveryVerified || passed}
+        savedPostmortem={savedPostmortem}
         onRecoveryVerified={(faultId, fixId) => {
           setLocalRecovered(true);
           onRecoveryVerified?.(faultId, fixId);
         }}
         onMissFault={(d) => onMissFault?.(d)}
+        onSavePostmortem={(pm) => onSavePostmortem?.(pm)}
       />
 
       <form onSubmit={verify} className="space-y-4">

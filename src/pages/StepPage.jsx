@@ -35,6 +35,7 @@ export default function StepPage() {
     recordChallengePass,
     recordChallengeRecovery,
     recordMissedFault,
+    savePostmortem,
     dismissRecap,
     setDrawerOpen,
     showToast,
@@ -196,8 +197,10 @@ export default function StepPage() {
           passed={rec.challengePassed}
           bestScore={rec.challengeScore}
           recoveryVerified={Boolean(rec.recoveryVerified)}
+          savedPostmortem={state.postmortems?.[stepNumber] || null}
           onRecoveryVerified={(faultId, fixId) => recordChallengeRecovery(stepNumber, faultId, fixId)}
           onMissFault={(drill) => recordMissedFault(stepNumber, drill)}
+          onSavePostmortem={(pm) => savePostmortem(stepNumber, pm)}
           onPass={(score) => recordChallengePass(stepNumber, score)}
         />
       )}
