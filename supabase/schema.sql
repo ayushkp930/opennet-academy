@@ -1,5 +1,5 @@
 -- =============================================================================
--- OpenNet Academy — Hardened Supabase Postgres Schema (24-Step Sequential Path)
+-- OpenNet Academy — Hardened Supabase Postgres Schema (30-Step Sequential Path)
 -- =============================================================================
 -- Follows Supabase RLS & Postgres Best Practices:
 --   • RLS enabled on every table in `public`.
