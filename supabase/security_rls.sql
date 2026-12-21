@@ -3,11 +3,10 @@
 -- =============================================================================
 -- Run in Supabase Dashboard → SQL Editor → New Query → Run.
 --
--- SERVER-SIDE 14-DAY SESSION TIME-BOX (Dashboard Setting):
---   Supabase Dashboard → Authentication → Sessions:
---     • Time-box user sessions: 336 hours (14 days = 1,209,600 seconds)
---     • Optional inactivity timeout: 72 hours
---     • Enable Email provider (Passwordless Magic Link + 6-digit OTP via `{{ .ConfirmationURL }}` + `{{ .Token }}`) under Authentication → Providers; leave Google/GitHub OFF
+-- SESSION POLICY:
+--   • Persistent sessions stay active with automatic token refresh so learner progress saves continuously.
+--   • Users can sign out locally or across all devices (`scope: 'global'`) anytime from Account.
+--   • Enable Email provider (Passwordless Magic Link + 6-digit OTP via `{{ .ConfirmationURL }}` + `{{ .Token }}`) under Authentication → Providers; leave Google/GitHub OFF
 --
 -- SECURITY DESIGN:
 --   • RLS enabled on every public table (`profiles`, `step_progress`, `certificates`).

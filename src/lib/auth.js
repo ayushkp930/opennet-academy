@@ -3,13 +3,8 @@ import { safeJsonParse, sanitizeLearnerName, sanitizeTextInput } from '../utils/
 
 export { supabase, isSupabaseConfigured, getEmailRedirectUrl };
 
-/** Hard 14-day session time-box (matches Supabase Dashboard `336h` session setting). */
-export const SESSION_MAX_AGE_SEC = 14 * 24 * 60 * 60; // 1,209,600 seconds
-export const SESSION_MAX_AGE_MS = SESSION_MAX_AGE_SEC * 1000;
 export const OTP_RESEND_COOLDOWN_SEC = 60;
 
-const SESSION_STARTED_KEY = 'opennet_session_started_at';
-const SESSION_META_COOKIE = 'opennet_session_meta';
 const THROTTLE_KEY = 'opennet_auth_throttle_v1';
 const MAX_FAILED_ATTEMPTS = 5;
 const COOLDOWN_MS = 30 * 1000;
@@ -30,53 +25,15 @@ export function sanitizeOtpCode(raw) {
   return String(raw || '').replace(/\D/g, '').slice(0, 6);
 }
 
-/* ---------- 14-Day Session Expiry Markers (NON-SECRET metadata only!) ---------- */
-function setMetaCookie(active) {
-  if (typeof document === 'undefined') return;
-  const isHttps = window.location.protocol === 'https:';
-  const secureFlag = isHttps ? '; Secure' : '';
-  if (active) {
-    document.cookie = `${SESSION_META_COOKIE}=active; Path=/; SameSite=Lax${secureFlag}; max-age=${SESSION_MAX_AGE_SEC}`;
-  } else {
-    document.cookie = `${SESSION_META_COOKIE}=; Path=/; SameSite=Lax${secureFlag}; max-age=0`;
-  }
-}
-
-export function markSessionStarted(timestampMs = Date.now()) {
+/* ---------- Clear Legacy Session Markers on Sign-Out ---------- */
+function clearLegacySessionMarkers() {
   try {
-    window.localStorage.setItem(SESSION_STARTED_KEY, String(timestampMs));
-    setMetaCookie(true);
+    window.localStorage.removeItem('opennet_session_started_at');
   } catch {}
-}
-
-export function getSessionStartedAt() {
-  try {
-    const raw = window.localStorage.getItem(SESSION_STARTED_KEY);
-    const n = Number(raw);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  } catch {
-    return null;
+  if (typeof document !== 'undefined') {
+    const isHttps = window.location.protocol === 'https:';
+    document.cookie = `opennet_session_meta=; Path=/; SameSite=Lax${isHttps ? '; Secure' : ''}; max-age=0`;
   }
-}
-
-export function clearSessionMarkers() {
-  try {
-    window.localStorage.removeItem(SESSION_STARTED_KEY);
-    setMetaCookie(false);
-  } catch {}
-}
-
-export function isSessionExpired14d(nowMs = Date.now()) {
-  const started = getSessionStartedAt();
-  if (!started) return false;
-  return nowMs - started >= SESSION_MAX_AGE_MS;
-}
-
-export function getSessionRemainingDays(nowMs = Date.now()) {
-  const started = getSessionStartedAt();
-  if (!started) return 14;
-  const leftMs = Math.max(0, SESSION_MAX_AGE_MS - (nowMs - started));
-  return Math.ceil(leftMs / (24 * 60 * 60 * 1000));
 }
 
 /* ---------- Client-Side Auth Throttle / Cooldown ---------- */
@@ -178,7 +135,6 @@ export function handleAuthCallbackOnBoot() {
       };
     }
     if (data?.session?.user) {
-      markSessionStarted();
       resetAuthThrottle();
     }
     return { exchanged: true, session: data?.session || null, error: null };
@@ -192,7 +148,6 @@ export async function getCurrentUser() {
   if (!supabase) return null;
   const { data, error } = await supabase.auth.getUser();
   if (error || !data?.user) return null;
-  if (!getSessionStartedAt()) markSessionStarted();
   return data.user;
 }
 
@@ -248,7 +203,6 @@ export async function verifyEmailOtpCode(rawEmail, rawToken) {
     recordAuthFailure();
   } else {
     resetAuthThrottle();
-    markSessionStarted();
   }
   return res;
 }
@@ -260,13 +214,13 @@ export async function updateProfileName(fullName) {
 }
 
 export async function signOutLocal() {
-  clearSessionMarkers();
+  clearLegacySessionMarkers();
   if (!supabase) return { error: null };
   return supabase.auth.signOut({ scope: 'local' });
 }
 
 export async function signOutAllDevices() {
-  clearSessionMarkers();
+  clearLegacySessionMarkers();
   if (!supabase) return { error: null };
   return supabase.auth.signOut({ scope: 'global' });
 }
@@ -281,10 +235,8 @@ export async function listMfaFactors() {
 export function onAuthStateChange(callback) {
   if (!supabase) return { data: { subscription: { unsubscribe: () => {} } } };
   return supabase.auth.onAuthStateChange((event, session) => {
-    if (event === 'SIGNED_IN' && session?.user) {
-      if (!getSessionStartedAt()) markSessionStarted();
-    } else if (event === 'SIGNED_OUT') {
-      clearSessionMarkers();
+    if (event === 'SIGNED_OUT') {
+      clearLegacySessionMarkers();
     }
     callback(event, session);
   });

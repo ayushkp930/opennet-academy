@@ -10,10 +10,8 @@ import { createMasterCertificateRecord } from '../utils/certificateService.js';
 import { recordDailyActivity } from '../utils/streak.js';
 import { sanitizeLearnerName, sanitizeTextInput } from '../utils/sanitize.js';
 import {
-  clearSessionMarkers,
   getCurrentUser,
   handleAuthCallbackOnBoot,
-  isSessionExpired14d,
   isSupabaseConfigured,
   onAuthStateChange,
   signOutAllDevices as authSignOutAll,
@@ -38,7 +36,6 @@ export function OpenNetProvider({ children }) {
   const [authLoading, setAuthLoading] = useState(cloudEnabled);
   const [syncStatus, setSyncStatus] = useState(cloudEnabled ? 'signed_out' : 'offline');
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
-  const [sessionExpired, setSessionExpired] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toast, setToast] = useState(null);
 
@@ -56,19 +53,7 @@ export function OpenNetProvider({ children }) {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const checkSessionExpiry = useCallback(async () => {
-    if (!cloudEnabled || !user?.id) return false;
-    if (!isSessionExpired14d()) return false;
-    await authSignOutLocal();
-    clearSessionMarkers();
-    setUser(null);
-    setSyncStatus('signed_out');
-    setSessionExpired(true);
-    showToast('Your 14-day session expired. Please sign in again to continue syncing.', 'warning');
-    return true;
-  }, [cloudEnabled, user?.id, showToast]);
-
-  // Boot: exchange PKCE `?code=...` once (preserving HashRouter `/#/`), hydrate session, enforce 14-day expiry
+  // Boot: exchange PKCE `?code=...` once (preserving HashRouter `/#/`), then hydrate persistent session
   useEffect(() => {
     if (!cloudEnabled) {
       setAuthLoading(false);
@@ -85,19 +70,9 @@ export function OpenNetProvider({ children }) {
       }
       const u = cb.session?.user || (await getCurrentUser());
       if (!mounted) return;
-      if (u && isSessionExpired14d()) {
-        await authSignOutLocal();
-        clearSessionMarkers();
-        setUser(null);
-        setSessionExpired(true);
-        setSyncStatus('signed_out');
-        setAuthLoading(false);
-        return;
-      }
       setUser(u || null);
       setAuthLoading(false);
       if (u) {
-        setSessionExpired(false);
         setSyncStatus('syncing');
         if (cb.exchanged) showToast('Signed in via Magic Link!', 'success');
       } else {
@@ -105,31 +80,17 @@ export function OpenNetProvider({ children }) {
       }
     })();
 
-    const { data } = onAuthStateChange((event, session) => {
+    const { data } = onAuthStateChange((_event, session) => {
       if (!mounted) return;
-      if (event === 'SIGNED_IN' && session?.user) {
-        setSessionExpired(false);
-      }
       setUser(session?.user || null);
       if (!session?.user) setSyncStatus('signed_out');
     });
 
-    const onFocus = () => {
-      checkSessionExpiry();
-    };
-    const onVis = () => {
-      if (document.visibilityState === 'visible') checkSessionExpiry();
-    };
-    window.addEventListener('focus', onFocus);
-    document.addEventListener('visibilitychange', onVis);
-
     return () => {
       mounted = false;
-      window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onVis);
       data?.subscription?.unsubscribe?.();
     };
-  }, [cloudEnabled, checkSessionExpiry, showToast]);
+  }, [cloudEnabled, showToast]);
 
   // Merge guest local progress into Supabase safely without overwriting higher progress
   useEffect(() => {
@@ -443,9 +404,6 @@ export function OpenNetProvider({ children }) {
       cloudEnabled,
       syncStatus,
       lastSyncedAt,
-      sessionExpired,
-      setSessionExpired,
-      checkSessionExpiry,
       drawerOpen,
       setDrawerOpen,
       toast,
@@ -473,8 +431,6 @@ export function OpenNetProvider({ children }) {
       cloudEnabled,
       syncStatus,
       lastSyncedAt,
-      sessionExpired,
-      checkSessionExpiry,
       drawerOpen,
       toast,
       showToast,

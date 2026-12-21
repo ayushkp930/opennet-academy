@@ -26,7 +26,6 @@ import { getEffectiveStreak } from '../utils/streak.js';
 import { TOTAL_STEPS } from '../data/stepRegistry.js';
 import {
   getLoginCooldownRemainingSec,
-  getSessionRemainingDays,
   OTP_RESEND_COOLDOWN_SEC,
   sanitizeOtpCode,
   sendEmailSignInLinkAndOtp,
@@ -253,7 +252,7 @@ export default function AccountPage() {
                     Passwordless Email
                   </span>
                   <span className="rounded border border-[#34D399]/30 bg-[#34D399]/10 px-2 py-0.5 font-mono text-[10px] text-[#34D399]">
-                    14d Session · {getSessionRemainingDays()}d left
+                    Auto-Save Active
                   </span>
                 </div>
               </div>
@@ -395,7 +394,7 @@ export default function AccountPage() {
             </li>
             <li className="flex items-start gap-2">
               <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-              <span>14-day session time-box (<code className="text-cyan-300">336h</code>), global revocation (<code className="text-cyan-300">scope: &apos;global&apos;</code>), and 60s OTP resend cooldown.</span>
+              <span>Persistent PKCE session with automatic token refresh, global revocation (<code className="text-cyan-300">scope: &apos;global&apos;</code>), and 60s OTP resend cooldown.</span>
             </li>
             <li className="flex items-start gap-2">
               <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />

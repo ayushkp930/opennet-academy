@@ -185,7 +185,7 @@ export default function LoginPage() {
             <ul className="space-y-2.5 text-xs text-[#CBD5E1] sm:text-sm">
               {[
                 { icon: Flame, color: '#FBBF24', text: 'Track daily learning streaks with a live activity heatmap.' },
-                { icon: ShieldCheck, color: '#34D399', text: 'Passwordless Email (Magic Link + 6-digit OTP, PKCE) — 14-day session security.' },
+                { icon: ShieldCheck, color: '#34D399', text: 'Passwordless Email (Magic Link + 6-digit OTP, PKCE) — progress stays saved automatically.' },
                 { icon: Award, color: '#22D3EE', text: 'One hard-earned Master Certificate verified server-side with SHA-256 & QR.' },
               ].map((item) => {
                 const Icon = item.icon;

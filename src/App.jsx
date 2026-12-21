@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { useOpenNet } from './context/OpenNetContext.jsx';
 import Navbar from './components/Navbar.jsx';
 import Footer from './components/Footer.jsx';
@@ -81,7 +80,6 @@ function Toast() {
 
 function AppShell() {
   const location = useLocation();
-  const { sessionExpired, setSessionExpired, checkSessionExpiry } = useOpenNet();
   const isLoginRoute = location.pathname === '/login';
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -90,10 +88,6 @@ function AppShell() {
       return false;
     }
   });
-
-  useEffect(() => {
-    checkSessionExpiry?.();
-  }, [location.pathname, checkSessionExpiry]);
 
   useEffect(() => {
     try {
@@ -118,13 +112,6 @@ function AppShell() {
         />
       )}
       <main className={`relative z-10 flex-1 w-full transition-[padding] duration-200 ${offsetClass}`}>
-        {sessionExpired && !isLoginRoute && (
-          <div role="alert" className="border-b border-[#FBBF24]/40 bg-[#1F1A10]/95 px-4 py-2.5 text-center text-xs text-[#FEF3C7]">
-            <span>Your 14-day session expired for security. </span>
-            <Link to="/login" className="font-semibold text-[#22D3EE] underline">Sign in again</Link>
-            <button type="button" onClick={() => setSessionExpired(false)} className="ml-3 text-[#94A3B8] hover:text-white">Dismiss</button>
-          </div>
-        )}
         <Suspense fallback={<Loader />}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
