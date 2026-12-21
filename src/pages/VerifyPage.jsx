@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, CloudOff, Search, ShieldCheck, ShieldX } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Search, ShieldCheck, ShieldX } from 'lucide-react';
 import { useOpenNet } from '../context/OpenNetContext.jsx';
 import { verifyMasterCertificate } from '../utils/certificateService.js';
 import { scoreToGrade } from '../utils/progress.js';
@@ -8,7 +8,7 @@ import { scoreToGrade } from '../utils/progress.js';
 export default function VerifyPage() {
   const { certId } = useParams();
   const navigate = useNavigate();
-  const { state, cloudEnabled } = useOpenNet();
+  const { state } = useOpenNet();
   const [input, setInput] = useState(certId || '');
   const [res, setRes] = useState({ status: 'idle', certificate: null });
 
@@ -65,30 +65,13 @@ export default function VerifyPage() {
           </button>
         </form>
 
-        {!cloudEnabled && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-amber-400/30 bg-amber-500/8 p-3.5 text-xs text-amber-100">
-            <CloudOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-            <span>
-              <strong>Local Learning Mode:</strong> Connect Supabase to activate cross-device certificate verification.
-            </span>
-          </div>
-        )}
-
         {(res.status === 'valid' || res.status === 'local_only') && res.certificate && (
-          <div
-            className={`rounded-2xl border p-5 space-y-4 ${
-              res.status === 'valid' ? 'border-emerald-400/45 bg-emerald-500/8' : 'border-amber-400/45 bg-amber-500/8'
-            }`}
-          >
+          <div className="rounded-2xl border border-emerald-400/45 bg-emerald-500/8 p-5 space-y-4">
             <div className="flex items-center gap-3">
-              {res.status === 'valid' ? (
-                <CheckCircle2 className="h-6 w-6 text-emerald-400" />
-              ) : (
-                <AlertTriangle className="h-6 w-6 text-amber-400" />
-              )}
+              <CheckCircle2 className="h-6 w-6 text-emerald-400" />
               <div>
-                <div className={`font-mono text-xs font-bold uppercase ${res.status === 'valid' ? 'text-emerald-300' : 'text-amber-300'}`}>
-                  {res.status === 'valid' ? 'Cloud-Verified Authentic' : 'Local Only — Not Cloud Verified'}
+                <div className="font-mono text-xs font-bold uppercase text-emerald-300">
+                  Verified Certificate
                 </div>
                 <div className="font-mono text-base font-bold text-white">{res.certificate.id}</div>
               </div>

@@ -25,7 +25,7 @@ import PacketFlowAnimator from '../components/PacketFlowAnimator.jsx';
  *   Right 7/12: Live PacketFlow Telemetry Panel + 2-up Utilization Bar Chart & Readiness Area Chart)
  */
 export default function HomePage() {
-  const { state, user, cloudEnabled } = useOpenNet();
+  const { state, user } = useOpenNet();
   const mp = getMasterProgress(state);
   const streak = getEffectiveStreak(state.streak, new Date(), 14);
   const currentMeta = STEP_MAP[mp.currentStep] || STEP_REGISTRY[0];
@@ -86,18 +86,11 @@ export default function HomePage() {
           <p className="mt-1 text-xs text-[#7A808A] sm:text-[13px]">
             {todayStr} · Free {TOTAL_STEPS}-step sequential mastery ·{' '}
             {user ? (
-              'Cloud synced'
-            ) : state.guestMode ? (
-              <>
-                Guest Mode{' '}
-                <Link to="/login" className="font-medium text-[#22D3EE] hover:underline">
-                  (Sign in to sync)
-                </Link>
-              </>
-            ) : cloudEnabled ? (
-              'Signed out'
+              `Signed in as @${user.username}`
             ) : (
-              'Local learning mode'
+              <Link to="/login" className="font-medium text-[#22D3EE] hover:underline">
+                Sign in
+              </Link>
             )}
           </p>
         </div>

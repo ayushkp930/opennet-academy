@@ -49,7 +49,7 @@ export const VISUAL_SIM_LINKS = [
 ];
 
 export default function Navbar({ collapsed = false, onToggleCollapse }) {
-  const { state, user, cloudEnabled, setDrawerOpen } = useOpenNet();
+  const { state, user, setDrawerOpen } = useOpenNet();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [labsOpen, setLabsOpen] = useState(true);
@@ -75,15 +75,11 @@ export default function Navbar({ collapsed = false, onToggleCollapse }) {
 
   const displayLabel = state.learnerName?.trim()
     ? state.learnerName.trim()
-    : user
-      ? user.email?.split('@')[0]
-      : state.guestMode
-        ? 'Guest'
-        : cloudEnabled
-          ? 'Sign in'
-          : 'Local Mode';
+    : user?.username
+      ? `@${user.username}`
+      : 'Sign in';
 
-  const initials = (state.learnerName || user?.email || (state.guestMode ? 'GU' : 'OA'))
+  const initials = (state.learnerName || user?.username || 'OA')
     .trim()
     .slice(0, 2)
     .toUpperCase();
@@ -386,7 +382,7 @@ export default function Navbar({ collapsed = false, onToggleCollapse }) {
 
           <div className="flex shrink-0 items-center gap-2">
             <Link
-              to={!user && cloudEnabled && !state.guestMode ? '/login' : '/account'}
+              to={!user ? '/login' : '/account'}
               className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-slate-400/20 bg-[#0E172A] py-1 pl-1 pr-3 transition hover:border-[#22D3EE]/50"
             >
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#131F38] font-mono text-[10px] font-bold text-[#D9F269]">
@@ -397,9 +393,7 @@ export default function Navbar({ collapsed = false, onToggleCollapse }) {
               </span>
               <span
                 aria-hidden="true"
-                className={`h-1.5 w-1.5 rounded-full ${
-                  user ? 'bg-[#34D399]' : state.guestMode ? 'bg-[#22D3EE]' : 'bg-[#FBBF24]'
-                }`}
+                className={`h-1.5 w-1.5 rounded-full ${user ? 'bg-[#34D399]' : 'bg-[#FBBF24]'}`}
               />
             </Link>
           </div>

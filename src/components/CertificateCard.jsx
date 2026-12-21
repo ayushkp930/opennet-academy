@@ -15,21 +15,14 @@ export default function CertificateCard({ cert }) {
 
   const cleanHolderName = String(cert?.holderName || '').trim();
   const hasValidName = cleanHolderName.length >= 2;
-  const isCloud = cert.verificationSource === 'cloud';
   const url = buildVerifyUrl(cert.id);
 
   return (
     <div className="hx-card rounded-xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        {isCloud ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#34D399]/35 bg-[#34D399]/10 px-3 py-1 font-mono font-semibold text-[#34D399]">
-            <ShieldCheck className="h-3.5 w-3.5" /> Cloud-Verified
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FBBF24]/35 bg-[#FBBF24]/10 px-3 py-1 font-mono font-semibold text-[#FBBF24]">
-            <AlertTriangle className="h-3.5 w-3.5" /> Local Mode — Not Cloud Verified
-          </span>
-        )}
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#34D399]/35 bg-[#34D399]/10 px-3 py-1 font-mono font-semibold text-[#34D399]">
+          <ShieldCheck className="h-3.5 w-3.5" /> Issued Credential
+        </span>
         <span className="font-mono text-[11px] text-[#94A3B8]">ID: <strong className="text-[#22D3EE]">{cert.id}</strong></span>
       </div>
 
