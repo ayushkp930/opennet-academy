@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
+  Activity,
   Cable,
   CheckCircle2,
   Cloud,
+  Cpu,
   Download,
   Globe,
   Laptop,
@@ -13,6 +16,8 @@ import {
   Router,
   Server,
   Shield,
+  ShieldAlert,
+  ShieldCheck,
   Terminal,
   Trash2,
   Upload,
@@ -25,7 +30,7 @@ import {
   DEVICE_CATALOG,
   STARTER_TOPOLOGIES,
 } from '../data/tracerTopologies.js';
-import { tracePacket } from '../utils/tracerEngine.js';
+import { evaluateBgpFlapState, tracePacket } from '../utils/tracerEngine.js';
 import { safeJsonParse, validateTopologyJson } from '../utils/sanitize.js';
 
 const DEV_ICON = {
@@ -46,8 +51,16 @@ function cloneTopo(t) {
 }
 
 export default function PacketTracerPage() {
-  const [topoIdx, setTopoIdx] = useState(0);
-  const [topology, setTopology] = useState(() => cloneTopo(STARTER_TOPOLOGIES[0]));
+  const [searchParams] = useSearchParams();
+  const initialIdx = (() => {
+    const wanted = searchParams.get('topo');
+    if (!wanted) return 0;
+    const found = STARTER_TOPOLOGIES.findIndex((t) => t.id === wanted);
+    return found >= 0 ? found : 0;
+  })();
+
+  const [topoIdx, setTopoIdx] = useState(initialIdx);
+  const [topology, setTopology] = useState(() => cloneTopo(STARTER_TOPOLOGIES[initialIdx]));
   const [selectedNodeId, setSelectedNodeId] = useState(null);
   const [selectedLinkId, setSelectedLinkId] = useState(null);
 
@@ -55,17 +68,36 @@ export default function PacketTracerPage() {
   const [cableType, setCableType] = useState('ethernet');
   const [connectStartId, setConnectStartId] = useState(null);
 
-  const [srcId, setSrcId] = useState(STARTER_TOPOLOGIES[0].defaultSrc);
-  const [dstId, setDstId] = useState(STARTER_TOPOLOGIES[0].defaultDst);
-  const [protocol, setProtocol] = useState(STARTER_TOPOLOGIES[0].defaultProto);
+  const [srcId, setSrcId] = useState(STARTER_TOPOLOGIES[initialIdx].defaultSrc);
+  const [dstId, setDstId] = useState(STARTER_TOPOLOGIES[initialIdx].defaultDst);
+  const [protocol, setProtocol] = useState(STARTER_TOPOLOGIES[initialIdx].defaultProto);
   const [payloadSize, setPayloadSize] = useState(1400);
   const [dnsHost, setDnsHost] = useState('app.opennet.lab');
   const [traceResult, setTraceResult] = useState(null);
   const [animIdx, setAnimIdx] = useState(0);
 
+  // BGP Route Flap live simulation state
+  const [flapInjected, setFlapInjected] = useState(Boolean(STARTER_TOPOLOGIES[initialIdx].defaultBgpFlap));
+  const [flapTick, setFlapTick] = useState(0);
+  const [bgpEvents, setBgpEvents] = useState([]);
+  const [bgpVerified, setBgpVerified] = useState(null); // null | { ok, reason, rtt }
+
+  const prefersReduced = useMemo(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    [],
+  );
+
   const svgRef = useRef(null);
   const fileRef = useRef(null);
   const dragRef = useRef(null);
+
+  const bgpState = useMemo(
+    () => evaluateBgpFlapState(topology, flapInjected),
+    [topology, flapInjected],
+  );
 
   const selectedNode = topology.nodes.find((n) => n.id === selectedNodeId) || null;
   const selectedLink = topology.links.find((l) => l.id === selectedLinkId) || null;
@@ -83,16 +115,80 @@ export default function PacketTracerPage() {
     setDstId(t.defaultDst);
     setProtocol(t.defaultProto);
     setTraceResult(null);
+    setFlapInjected(Boolean(t.defaultBgpFlap));
+    setFlapTick(0);
+    setBgpEvents([]);
+    setBgpVerified(null);
   };
+
+  // Sync URL ?topo=... navigation (e.g., jumping from Outage Drill -> BGP Lab)
+  useEffect(() => {
+    const wanted = searchParams.get('topo');
+    if (!wanted) return;
+    const found = STARTER_TOPOLOGIES.findIndex((t) => t.id === wanted);
+    if (found >= 0 && found !== topoIdx) {
+      loadStarter(found);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
+  // Live BGP UPDATE / WITHDRAW burst ticker + oscillating best-path animation
+  useEffect(() => {
+    if (!bgpState.hasBgp || !bgpState.isFlapping) return undefined;
+    if (prefersReduced) {
+      setBgpEvents([
+        { id: 1, tone: 'error', msg: 'BGP WITHDRAW 192.0.2.0/24 from ISP-A (AS65001) — carrier flap!' },
+        { id: 2, tone: 'warn', msg: 'RECONVERGE: oscillating AS65001 ⇄ AS65002 (CPU 86%, 18 flaps/min).' },
+      ]);
+      return undefined;
+    }
+    const pushEvent = (tickVal) => {
+      const withdraw = tickVal % 2 === 0;
+      const msg = withdraw
+        ? `BGP WITHDRAW 192.0.2.0/24 ← AS65001 (HOLD expired, flap #${tickVal + 1})`
+        : `BGP UPDATE 192.0.2.0/24 ← AS65001 (re-advertising, best-path flapping → AS65002)`;
+      setBgpEvents((prev) => [{ id: `${Date.now()}-${tickVal}`, tone: withdraw ? 'error' : 'warn', msg }, ...prev].slice(0, 4));
+    };
+    pushEvent(0);
+    const id = window.setInterval(() => {
+      setFlapTick((c) => {
+        const next = c + 1;
+        pushEvent(next);
+        return next;
+      });
+    }, 1500);
+    return () => window.clearInterval(id);
+  }, [bgpState.hasBgp, bgpState.isFlapping, prefersReduced]);
+
+  // Clear stale verification when user edits BGP parameters back into flapping state
+  useEffect(() => {
+    if (bgpState.hasBgp && bgpState.isFlapping && bgpVerified?.ok) {
+      setBgpVerified(null);
+    }
+  }, [bgpState.hasBgp, bgpState.isFlapping, bgpVerified?.ok]);
+
+  // Log stabilization event when learner fixes the flap
+  useEffect(() => {
+    if (!bgpState.hasBgp || bgpState.isFlapping || !flapInjected) return;
+    setBgpEvents((prev) => {
+      const head = prev[0]?.msg || '';
+      if (head.includes(bgpState.fixReason)) return prev;
+      return [{ id: `fix-${Date.now()}`, tone: bgpState.recovered ? 'ok' : 'error', msg: bgpState.fixReason }, ...prev].slice(0, 4);
+    });
+  }, [bgpState.hasBgp, bgpState.isFlapping, bgpState.recovered, bgpState.fixReason, flapInjected]);
 
   useEffect(() => {
     if (!traceResult || !traceResult.path || traceResult.path.length < 2) return undefined;
     setAnimIdx(0);
+    if (prefersReduced) {
+      setAnimIdx(traceResult.path.length - 1);
+      return undefined;
+    }
     const id = window.setInterval(() => {
       setAnimIdx((c) => (c + 1 >= traceResult.path.length ? 0 : c + 1));
     }, 850);
     return () => window.clearInterval(id);
-  }, [traceResult]);
+  }, [traceResult, prefersReduced]);
 
   const addDevice = (type) => {
     const tpl = DEFAULT_DEVICE_TEMPLATES[type] || DEFAULT_DEVICE_TEMPLATES.pc;
@@ -114,6 +210,17 @@ export default function PacketTracerPage() {
     setTopology((prev) => ({
       ...prev,
       nodes: prev.nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)),
+    }));
+  };
+
+  const updateEdgeBgp = (patch) => {
+    setTopology((prev) => ({
+      ...prev,
+      nodes: prev.nodes.map((n) =>
+        n.bgp?.asn === 65000 || n.bgp?.role === 'edge'
+          ? { ...n, bgp: { ...n.bgp, ...patch } }
+          : n,
+      ),
     }));
   };
 
@@ -207,8 +314,38 @@ export default function PacketTracerPage() {
   };
 
   const runTrace = () => {
-    const res = tracePacket(topology, { srcId, dstId, protocol, payloadSize, hostname: dnsHost });
+    const res = tracePacket(topology, {
+      srcId,
+      dstId,
+      protocol,
+      payloadSize,
+      hostname: dnsHost,
+      flapInjected,
+    });
     setTraceResult(res);
+    return res;
+  };
+
+  const verifyBgpRecovery = () => {
+    const res = runTrace();
+    const curBgp = evaluateBgpFlapState(topology, flapInjected);
+    if (curBgp.churnPerMin === 0 && curBgp.recovered && res.ok) {
+      setBgpVerified({
+        ok: true,
+        reason: curBgp.fixReason,
+        rtt: res.totalLatencyMs,
+        path: curBgp.bestPath,
+      });
+    } else {
+      setBgpVerified({
+        ok: false,
+        reason: curBgp.isFlapping
+          ? curBgp.fixReason
+          : res.reason || 'Traffic did not reach Core-Dest cleanly.',
+        rtt: res.totalLatencyMs,
+        path: curBgp.bestPath,
+      });
+    }
   };
 
   const exportJson = () => {
@@ -241,6 +378,8 @@ export default function PacketTracerPage() {
         setSrcId(safeTopo.nodes[0]?.id || '');
         setDstId(safeTopo.nodes[safeTopo.nodes.length - 1]?.id || '');
         setTraceResult(null);
+        setBgpVerified(null);
+        setFlapInjected(safeTopo.links.some((l) => l.bgpFlap));
         setImportError('');
       } catch (err) {
         setImportError(err?.message || 'Invalid topology JSON.');
@@ -256,7 +395,11 @@ export default function PacketTracerPage() {
     return topology.nodes.find((n) => n.id === id) || null;
   }, [traceResult, animIdx, topology.nodes]);
 
+  const edgeNode = topology.nodes.find((n) => n.bgp?.asn === 65000 || n.bgp?.role === 'edge') || null;
   const nodeById = Object.fromEntries(topology.nodes.map((n) => [n.id, n]));
+  const flapLink = topology.links.find((l) => l.bgpFlap) || null;
+  const flapBurstIsWithdraw = flapTick % 2 === 0;
+  const liveCpu = bgpState.isFlapping ? Math.min(96, bgpState.cpuPct + ((flapTick % 3) * 3 - 2)) : bgpState.cpuPct;
 
   return (
     <div className="page-shell py-4 space-y-4">
@@ -289,7 +432,7 @@ export default function PacketTracerPage() {
           </div>
         )}
 
-        {/* 4 Starter Topologies */}
+        {/* 5 Starter Topologies (incl. BGP Multi-AS Flap) */}
         <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-400/15 pt-3">
           <span className="mr-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">Topologies:</span>
           {STARTER_TOPOLOGIES.map((t, idx) => (
@@ -299,7 +442,9 @@ export default function PacketTracerPage() {
               onClick={() => loadStarter(idx)}
               className={`min-h-[36px] rounded-full border px-3 py-1 text-xs font-semibold transition ${
                 topoIdx === idx
-                  ? 'border-[#22D3EE]/60 bg-[#22D3EE]/15 text-[#22D3EE]'
+                  ? t.id === 'bgp-flap'
+                    ? 'border-[#F87171]/65 bg-[#F87171]/15 text-[#FCA5A5]'
+                    : 'border-[#22D3EE]/60 bg-[#22D3EE]/15 text-[#22D3EE]'
                   : 'border-slate-400/15 bg-[#070D19] text-[#94A3B8] hover:text-white'
               }`}
             >
@@ -356,6 +501,123 @@ export default function PacketTracerPage() {
         </div>
       </div>
 
+      {/* Live BGP Route Flap Telemetry & Recovery Strip (shown on multi-AS BGP topologies) */}
+      {bgpState.hasBgp && (
+        <div
+          className={`rounded-xl border p-3.5 sm:p-4 space-y-3 ${
+            bgpState.isFlapping
+              ? 'border-[#F87171]/45 bg-[#1C0F14]/85'
+              : bgpState.status === 'outage'
+                ? 'border-[#FBBF24]/45 bg-[#1F1A10]/85'
+                : 'border-[#34D399]/45 bg-[#0A1F1A]/85'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={flapInjected}
+                onClick={() => {
+                  setFlapInjected((v) => !v);
+                  setBgpVerified(null);
+                }}
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] font-bold transition ${
+                  flapInjected
+                    ? 'border-[#F87171] bg-[#F87171]/20 text-[#FCA5A5]'
+                    : 'border-slate-400/25 bg-[#070D19] text-[#CBD5E1] hover:border-[#F87171]/50'
+                }`}
+              >
+                <Activity className="h-3.5 w-3.5" />
+                {flapInjected ? 'BGP Flap Injected' : 'Inject BGP Flap'}
+              </button>
+
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-[#070D19] px-3 py-1 font-mono text-[10.5px]">
+                <span className="text-[#94A3B8]">Churn:</span>
+                <strong className={bgpState.churnPerMin > 0 ? 'text-[#F87171]' : 'text-[#34D399]'}>
+                  {bgpState.churnPerMin}/min
+                </strong>
+              </span>
+
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-[#070D19] px-3 py-1 font-mono text-[10.5px]">
+                <Cpu className="h-3 w-3 text-[#94A3B8]" />
+                <span className="text-[#94A3B8]">CPU:</span>
+                <strong className={liveCpu > 50 ? 'text-[#F87171]' : 'text-[#34D399]'}>
+                  {liveCpu}%
+                </strong>
+              </span>
+
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-[#070D19] px-3 py-1 font-mono text-[10.5px]">
+                <span className="text-[#94A3B8]">Best Path:</span>
+                <strong className={bgpState.bestPath === 'OSCILLATING' ? 'text-[#FBBF24]' : bgpState.bestPath === 'NONE' ? 'text-[#F87171]' : 'text-[#34D399]'}>
+                  {bgpState.bestPath === 'OSCILLATING'
+                    ? (flapTick % 2 === 0 ? 'AS65001 ⇄ AS65002' : 'AS65002 ⇄ AS65001')
+                    : `${bgpState.bestPath}${bgpState.status === 'dampened' ? ' (DAMPENED)' : ''}`}
+                </strong>
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={verifyBgpRecovery}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#22D3EE] px-3.5 text-xs font-bold text-[#070D19] transition hover:brightness-110"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Verify BGP Recovery
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#CBD5E1]">
+            <span className="flex items-center gap-1.5">
+              {bgpState.isFlapping ? (
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-[#F87171]" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#34D399]" />
+              )}
+              <span>
+                Click <strong>Enterprise-Edge</strong> or the <strong>flapping ISP-A fiber link</strong> to enable <strong>RFD</strong>, shift <strong>Local-Pref</strong>, add <strong>AS-Path Prepend</strong>, or drain <strong>ISP-A</strong>.
+              </span>
+            </span>
+          </div>
+
+          {bgpVerified && (
+            <div
+              role="status"
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 font-mono text-[11px] ${
+                bgpVerified.ok
+                  ? 'border-[#34D399]/50 bg-[#34D399]/12 text-[#DCFCE7]'
+                  : 'border-[#F87171]/50 bg-[#F87171]/12 text-[#FEE2E2]'
+              }`}
+            >
+              <span>
+                {bgpVerified.ok
+                  ? `RECOVERY VERIFIED · 0 churn · ${bgpVerified.path} locked (${bgpVerified.rtt}ms RTT) — ${bgpVerified.reason}`
+                  : `NOT RECOVERED · ${bgpVerified.reason}`}
+              </span>
+            </div>
+          )}
+
+          {bgpEvents.length > 0 && (
+            <div className="rounded-lg border border-white/[0.08] bg-[#04060D]/90 px-3 py-2 font-mono text-[10.5px] space-y-1">
+              {bgpEvents.map((ev) => (
+                <div
+                  key={ev.id}
+                  className={
+                    ev.tone === 'error'
+                      ? 'text-[#FCA5A5]'
+                      : ev.tone === 'warn'
+                        ? 'text-[#FCD34D]'
+                        : 'text-[#6EE7B7]'
+                  }
+                >
+                  <Terminal className="mr-1.5 inline h-3 w-3 opacity-70" />
+                  {ev.msg}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Center Interactive Canvas + Collapsible Right Inspector */}
       <div className={`grid gap-4 ${inspectorOpen ? 'lg:grid-cols-12' : ''}`}>
         <div className={`hx-card overflow-hidden rounded-xl ${inspectorOpen ? 'lg:col-span-8' : ''}`}>
@@ -378,6 +640,13 @@ export default function PacketTracerPage() {
                 const meta = CABLE_META[l.type] || CABLE_TYPES[0];
                 const isSel = selectedLinkId === l.id;
                 const isDown = l.status === 'down';
+                const isFlapLink = Boolean(l.bgpFlap && bgpState.isFlapping);
+                const isActiveBgpBest =
+                  bgpState.hasBgp &&
+                  bgpState.recovered &&
+                  (l.id === bgpState.activeLinkId ||
+                    (bgpState.bestPath === 'AS65002' && (l.a === 'ispb' || l.b === 'ispb')) ||
+                    (bgpState.bestPath === 'AS65001' && (l.a === 'ispa' || l.b === 'ispa')));
                 const inPath =
                   traceResult?.path?.some((_, idx) => {
                     const p = traceResult.path;
@@ -385,6 +654,17 @@ export default function PacketTracerPage() {
                   }) || false;
                 const mx = (a.x + b.x) / 2;
                 const my = (a.y + b.y) / 2;
+                const strokeColor = isDown
+                  ? '#F87171'
+                  : isFlapLink
+                    ? flapBurstIsWithdraw ? '#F87171' : '#FBBF24'
+                    : isSel
+                      ? '#D9F269'
+                      : inPath
+                        ? traceResult.ok ? '#34D399' : '#FBBF24'
+                        : isActiveBgpBest
+                          ? '#34D399'
+                          : meta.color;
                 return (
                   <g
                     key={l.id}
@@ -401,18 +681,72 @@ export default function PacketTracerPage() {
                       y1={a.y}
                       x2={b.x}
                       y2={b.y}
-                      stroke={isDown ? '#F87171' : isSel ? '#D9F269' : inPath ? (traceResult.ok ? '#34D399' : '#FBBF24') : meta.color}
-                      strokeWidth={isSel || inPath ? 3.5 : 2.2}
-                      strokeDasharray={isDown ? '4 6' : meta.dash}
-                      opacity={isDown ? 0.9 : 0.78}
+                      stroke={strokeColor}
+                      strokeWidth={isSel || inPath || isFlapLink || isActiveBgpBest ? 3.6 : 2.2}
+                      strokeDasharray={isDown ? '4 6' : isFlapLink ? '8 5' : meta.dash}
+                      opacity={isDown ? 0.85 : 0.88}
                     />
-                    <rect x={mx - 34} y={my - 11} width="68" height="20" rx="10" fill="#070D19" stroke={isDown ? '#F87171' : 'rgba(148,163,184,0.28)'} strokeWidth="1" />
-                    <text x={mx} y={my + 2.5} textAnchor="middle" fill={isDown ? '#FCA5A5' : '#94A3B8'} fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-                      {isDown ? 'DOWN' : `${l.mtu}B · ${l.latencyMs}ms`}
+                    <rect
+                      x={mx - (isFlapLink ? 44 : 34)}
+                      y={my - 11}
+                      width={isFlapLink ? 88 : 68}
+                      height="20"
+                      rx="10"
+                      fill="#070D19"
+                      stroke={isDown || isFlapLink ? strokeColor : 'rgba(148,163,184,0.28)'}
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={mx}
+                      y={my + 2.5}
+                      textAnchor="middle"
+                      fill={isDown ? '#FCA5A5' : isFlapLink ? strokeColor : '#94A3B8'}
+                      fontSize="8.5"
+                      fontFamily="JetBrains Mono, monospace"
+                      fontWeight={isFlapLink ? '700' : '400'}
+                    >
+                      {isDown
+                        ? 'DOWN'
+                        : isFlapLink
+                          ? (flapBurstIsWithdraw ? 'BGP WITHDRAW' : 'BGP UPDATE')
+                          : `${l.mtu}B · ${l.latencyMs}ms`}
                     </text>
                   </g>
                 );
               })}
+
+              {/* Animated BGP UPDATE / WITHDRAW Burst Pill on Flapping Link */}
+              {flapLink && bgpState.isFlapping && !prefersReduced && (() => {
+                const a = nodeById[flapLink.a];
+                const b = nodeById[flapLink.b];
+                if (!a || !b) return null;
+                const t = flapBurstIsWithdraw ? 0.32 : 0.68;
+                const bx = a.x + (b.x - a.x) * t;
+                const by = a.y + (b.y - a.y) * t - 26;
+                return (
+                  <g pointerEvents="none">
+                    <rect
+                      x={bx - 36}
+                      y={by - 10}
+                      width="72"
+                      height="18"
+                      rx="9"
+                      fill={flapBurstIsWithdraw ? '#F87171' : '#FBBF24'}
+                    />
+                    <text
+                      x={bx}
+                      y={by + 2.5}
+                      textAnchor="middle"
+                      fill="#070D19"
+                      fontSize="8"
+                      fontWeight="800"
+                      fontFamily="JetBrains Mono, monospace"
+                    >
+                      {flapBurstIsWithdraw ? 'WITHDRAW' : 'UPDATE'}
+                    </text>
+                  </g>
+                );
+              })()}
 
               {/* Animated Packet Pulse */}
               {activePulseNode && (
@@ -445,10 +779,18 @@ export default function PacketTracerPage() {
                       if (connectMode) handleNodeClick(n.id);
                     }}
                   >
+                    {n.bgp?.asn && (
+                      <g transform="translate(0, -40)">
+                        <rect x="-28" y="-9" width="56" height="16" rx="8" fill="#070D19" stroke={n.bgp.role === 'primary-flap' && bgpState.isFlapping ? '#F87171' : '#A855F7'} strokeWidth="1" />
+                        <text x="0" y="2" textAnchor="middle" fill={n.bgp.role === 'primary-flap' && bgpState.isFlapping ? '#FCA5A5' : '#D8B4FE'} fontSize="8" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                          AS{n.bgp.asn}
+                        </text>
+                      </g>
+                    )}
                     <rect
-                      x="-46"
+                      x="-56"
                       y="-30"
-                      width="92"
+                      width="112"
                       height="60"
                       rx="14"
                       fill="#0E172A"
@@ -458,8 +800,8 @@ export default function PacketTracerPage() {
                     <text x="0" y="-10" textAnchor="middle" fill={col} fontSize="9.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
                       {n.type.toUpperCase()}
                     </text>
-                    <text x="0" y="6" textAnchor="middle" fill="#F1F5F9" fontSize="11.5" fontWeight="600" fontFamily="Inter, sans-serif">
-                      {n.name.slice(0, 12)}
+                    <text x="0" y="6" textAnchor="middle" fill="#F1F5F9" fontSize="11" fontWeight="600" fontFamily="Inter, sans-serif">
+                      {n.name.slice(0, 16)}
                     </text>
                     <text x="0" y="21" textAnchor="middle" fill="#94A3B8" fontSize="8.8" fontFamily="JetBrains Mono, monospace">
                       {n.ip}
@@ -514,7 +856,7 @@ export default function PacketTracerPage() {
 
         {/* Right Inspector Drawer (Desktop) / Slide-Up Bottom Sheet (Mobile <768px) */}
         {inspectorOpen && (
-          <aside className="fixed inset-x-0 bottom-0 z-40 max-h-[75vh] overflow-y-auto rounded-t-2xl border-t border-slate-400/25 bg-[#0E172A] p-4 shadow-2xl lg:static lg:col-span-4 lg:max-h-[680px] lg:rounded-xl lg:border">
+          <aside className="fixed inset-x-0 bottom-0 z-40 max-h-[75vh] overflow-y-auto rounded-t-2xl border-t border-slate-400/25 bg-[#0E172A] p-4 shadow-2xl lg:static lg:col-span-4 lg:max-h-[720px] lg:rounded-xl lg:border">
             <div className="mb-3 flex items-center justify-between border-b border-slate-400/15 pb-2.5">
               <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#22D3EE]">
                 {selectedNode ? `Inspector · ${selectedNode.name}` : 'Cable Inspector'}
@@ -532,14 +874,20 @@ export default function PacketTracerPage() {
             {selectedNode && (
               <NodeInspector
                 node={selectedNode}
+                edgeBgp={edgeNode?.bgp || null}
+                flapLink={flapLink}
                 onChange={(patch) => updateNode(selectedNode.id, patch)}
+                onChangeEdgeBgp={updateEdgeBgp}
+                onToggleFlapPeer={(status) => flapLink && updateLink(flapLink.id, { status })}
                 onDelete={() => deleteNode(selectedNode.id)}
               />
             )}
             {selectedLink && (
               <LinkInspector
                 link={selectedLink}
+                edgeBgp={edgeNode?.bgp || null}
                 onChange={(patch) => updateLink(selectedLink.id, patch)}
+                onChangeEdgeBgp={updateEdgeBgp}
                 onDelete={() => deleteLink(selectedLink.id)}
               />
             )}
@@ -550,14 +898,110 @@ export default function PacketTracerPage() {
   );
 }
 
-function NodeInspector({ node, onChange, onDelete }) {
+function BgpControlsPanel({ edgeBgp, flapLink, onChangeEdgeBgp, onToggleFlapPeer }) {
+  if (!edgeBgp) return null;
+  const rfdWillSuppress = edgeBgp.rfdEnabled && Number(edgeBgp.rfdPenalty) * 2 >= Number(edgeBgp.rfdSuppressThreshold);
+
+  return (
+    <div className="space-y-2.5 rounded-xl border border-[#A855F7]/35 bg-[#070D19] p-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#D8B4FE]">
+          BGP Route Flap Controls
+        </span>
+        <span
+          className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] font-bold ${
+            rfdWillSuppress ? 'bg-[#34D399]/15 text-[#34D399]' : 'bg-[#FBBF24]/15 text-[#FBBF24]'
+          }`}
+        >
+          {rfdWillSuppress ? 'RFD SUPPRESSING' : 'RFD IDLE'}
+        </span>
+      </div>
+
+      {/* Route Flap Dampening (RFD) */}
+      <label className="flex min-h-[38px] cursor-pointer items-center justify-between rounded-lg border border-slate-400/15 bg-[#0E172A] px-2.5">
+        <span className="font-mono text-[10.5px] text-[#E2E8F0]">Route Flap Dampening (RFD)</span>
+        <input
+          type="checkbox"
+          checked={Boolean(edgeBgp.rfdEnabled)}
+          onChange={(e) => onChangeEdgeBgp({ rfdEnabled: e.target.checked })}
+          className="accent-[#34D399]"
+        />
+      </label>
+
+      <div className="grid grid-cols-2 gap-2">
+        <Field
+          label="Penalty / Flap"
+          type="number"
+          value={edgeBgp.rfdPenalty}
+          onChange={(v) => onChangeEdgeBgp({ rfdPenalty: Math.max(100, Math.min(3000, Number(v) || 1000)) })}
+        />
+        <Field
+          label="Suppress Threshold"
+          type="number"
+          value={edgeBgp.rfdSuppressThreshold}
+          onChange={(v) => onChangeEdgeBgp({ rfdSuppressThreshold: Math.max(500, Math.min(6000, Number(v) || 2000)) })}
+        />
+      </div>
+
+      {/* Traffic Engineering: Local Preference + AS-Path Prepend */}
+      <div className="grid grid-cols-2 gap-2">
+        <Field
+          label="ISP-A Local-Pref"
+          type="number"
+          value={edgeBgp.localPrefA}
+          onChange={(v) => onChangeEdgeBgp({ localPrefA: Math.max(0, Math.min(500, Number(v) || 0)) })}
+        />
+        <Field
+          label="ISP-B Local-Pref"
+          type="number"
+          value={edgeBgp.localPrefB}
+          onChange={(v) => onChangeEdgeBgp({ localPrefB: Math.max(0, Math.min(500, Number(v) || 0)) })}
+        />
+      </div>
+
+      <Field
+        label="AS-Path Prepend (AS65001 ×N)"
+        type="number"
+        value={edgeBgp.asPathPrependA}
+        onChange={(v) => onChangeEdgeBgp({ asPathPrependA: Math.max(0, Math.min(5, Number(v) || 0)) })}
+      />
+
+      {flapLink && onToggleFlapPeer && (
+        <button
+          type="button"
+          onClick={() => onToggleFlapPeer(flapLink.status === 'down' ? 'up' : 'down')}
+          className={`flex min-h-[38px] w-full items-center justify-center rounded-lg border font-mono text-[10.5px] font-bold transition ${
+            flapLink.status === 'down'
+              ? 'border-[#34D399]/50 bg-[#34D399]/12 text-[#6EE7B7]'
+              : 'border-[#FBBF24]/50 bg-[#FBBF24]/12 text-[#FEF3C7]'
+          }`}
+        >
+          {flapLink.status === 'down' ? 'Re-enable ISP-A Peer Link' : 'Shut Down / Drain Flapping ISP-A Peer'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function NodeInspector({ node, edgeBgp, flapLink, onChange, onChangeEdgeBgp, onToggleFlapPeer, onDelete }) {
   const [newAclAction, setNewAclAction] = useState('deny');
   const [newAclProto, setNewAclProto] = useState('HTTP');
   const [newHost, setNewHost] = useState('');
   const [newIp, setNewIp] = useState('');
 
+  const showBgp = Boolean(edgeBgp && (node.bgp?.asn === 65000 || node.bgp?.asn === 65001 || node.bgp?.asn === 65002));
+
   return (
     <div className="space-y-3 text-xs">
+      {showBgp && (
+        <BgpControlsPanel
+          edgeBgp={edgeBgp}
+          flapLink={flapLink}
+          onChangeEdgeBgp={onChangeEdgeBgp}
+          onToggleFlapPeer={onToggleFlapPeer}
+        />
+      )}
+
       <div className="grid grid-cols-2 gap-2">
         <Field label="Label" value={node.name} onChange={(v) => onChange({ name: v })} />
         <Field label="VLAN ID" type="number" value={node.vlan ?? 1} onChange={(v) => onChange({ vlan: Number(v) || 1 })} />
@@ -649,9 +1093,17 @@ function NodeInspector({ node, onChange, onDelete }) {
   );
 }
 
-function LinkInspector({ link, onChange, onDelete }) {
+function LinkInspector({ link, edgeBgp, onChange, onChangeEdgeBgp, onDelete }) {
   return (
     <div className="space-y-3 text-xs">
+      {link.bgpFlap && edgeBgp && (
+        <BgpControlsPanel
+          edgeBgp={edgeBgp}
+          flapLink={link}
+          onChangeEdgeBgp={onChangeEdgeBgp}
+          onToggleFlapPeer={(status) => onChange({ status })}
+        />
+      )}
       <div className="grid grid-cols-2 gap-2">
         <SelectField label="Cable Type" value={link.type} onChange={(v) => onChange({ type: v })} options={CABLE_TYPES.map((c) => [c.id, c.label])} />
         <SelectField label="Link Status" value={link.status} onChange={(v) => onChange({ status: v })} options={[['up', 'UP (Healthy)'], ['down', 'DOWN (Cut)']]} />

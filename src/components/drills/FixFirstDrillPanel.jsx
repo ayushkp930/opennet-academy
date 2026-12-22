@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -142,6 +143,14 @@ export default function FixFirstDrillPanel({
             <p className="mt-2 font-mono text-[11px] text-[#FBBF24]">
               Symptom: {drill.symptoms}
             </p>
+            {drill.id === 'bgp_route_flap' && (
+              <Link
+                to="/tracer?topo=bgp-flap"
+                className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-[#22D3EE]/45 bg-[#22D3EE]/10 px-3 py-1.5 font-mono text-[11px] font-semibold text-[#22D3EE] transition hover:bg-[#22D3EE]/20"
+              >
+                Open Live BGP Multi-AS Packet Tracer <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            )}
           </div>
 
           {/* 4-Hop Synchronized Trace */}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -541,6 +542,22 @@ function DualLaneComparison({
           {drill.severity} · {drill.category}
         </span>
       </div>
+
+      {/* Live BGP Flap Telemetry Banner inside Dual-Lane Comparison */}
+      {drill.id === 'bgp_route_flap' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F87171]/25 bg-[#1B0F14]/80 px-4 py-2.5 font-mono text-[10.5px] sm:px-5">
+          <div className="flex flex-wrap items-center gap-3 text-[#FCA5A5]">
+            <span>Baseline Churn: <strong className="text-[#34D399]">0/min · CPU 14%</strong></span>
+            <span>Fault Churn: <strong className="text-[#F87171]">18 flaps/min · CPU 86%</strong></span>
+          </div>
+          <Link
+            to="/tracer?topo=bgp-flap"
+            className="inline-flex items-center gap-1 font-semibold text-[#22D3EE] hover:underline"
+          >
+            Open Interactive BGP Multi-AS Tracer <ArrowRight className="h-3 w-3" />
+          </Link>
+        </div>
+      )}
 
       {/* Synchronized Dual Lanes */}
       <div className="terminal-grid space-y-4 p-4 sm:p-5">

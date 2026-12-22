@@ -129,6 +129,20 @@ export function validateTopologyJson(raw) {
         })).filter((rec) => rec.host && rec.ip)
       : [];
 
+    const bgp =
+      n.bgp && typeof n.bgp === 'object' && !Array.isArray(n.bgp)
+        ? {
+            asn: Math.max(1, Math.min(4294967295, Number(n.bgp.asn) || 65000)),
+            rfdEnabled: Boolean(n.bgp.rfdEnabled),
+            rfdPenalty: Math.max(100, Math.min(3000, Number(n.bgp.rfdPenalty) || 1000)),
+            rfdSuppressThreshold: Math.max(500, Math.min(6000, Number(n.bgp.rfdSuppressThreshold) || 2000)),
+            rfdHalfLifeMin: Math.max(1, Math.min(60, Number(n.bgp.rfdHalfLifeMin) || 15)),
+            localPrefA: Math.max(0, Math.min(500, Number(n.bgp.localPrefA) || 100)),
+            localPrefB: Math.max(0, Math.min(500, Number(n.bgp.localPrefB) || 100)),
+            asPathPrependA: Math.max(0, Math.min(5, Number(n.bgp.asPathPrependA) || 0)),
+          }
+        : undefined;
+
     return {
       id,
       type,
@@ -144,6 +158,7 @@ export function validateTopologyJson(raw) {
       routes: [],
       acls,
       dnsRecords,
+      ...(bgp ? { bgp } : {}),
     };
   });
 
@@ -163,6 +178,7 @@ export function validateTopologyJson(raw) {
       mtu: Math.max(576, Math.min(9000, Number(l.mtu) || 1500)),
       latencyMs: Math.max(0, Math.min(500, Number(l.latencyMs) || 2)),
       lossPct: Math.max(0, Math.min(100, Number(l.lossPct) || 0)),
+      ...(l.bgpFlap ? { bgpFlap: true, flapRatePerMin: Math.max(0, Math.min(120, Number(l.flapRatePerMin) || 18)) } : {}),
     };
   });
 

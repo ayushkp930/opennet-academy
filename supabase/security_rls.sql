@@ -1,22 +1,25 @@
 -- =============================================================================
--- OpenNet Academy — Hardened OWASP / Supabase RLS Schema (supabase/security_rls.sql)
+-- OpenNet Academy — Hardened Production Postgres / Supabase RLS Schema
+-- File: supabase/security_rls.sql
 -- =============================================================================
 -- Run in Supabase Dashboard → SQL Editor → New Query → Run.
 --
 -- SESSION POLICY:
 --   • Persistent sessions stay active with automatic token refresh so learner progress saves continuously.
 --   • Users can sign out locally or across all devices (`scope: 'global'`) anytime from Account.
---   • Enable Email provider (Passwordless Magic Link + 6-digit OTP via `{{ .ConfirmationURL }}` + `{{ .Token }}`) under Authentication → Providers; leave Google/GitHub OFF
+--   • Enable Email provider (Passwordless Magic Link + 6-digit OTP via `{{ .ConfirmationURL }}` + `{{ .Token }}`).
 --
 -- SECURITY DESIGN:
---   • RLS enabled on every public table (`profiles`, `step_progress`, `certificates`).
---   • Explicit role clauses (`TO authenticated` / `TO anon`), never `auth.role()`.
---   • Ownership predicates wrapped in `(select auth.uid())` for initPlan caching.
---   • ZERO direct client INSERT into `certificates` — minting goes ONLY through
---     the `SECURITY DEFINER` RPC `public.issue_master_certificate(...)`, which
---     verifies all 30 steps passed (slides + quiz >= 80% + challenge) server-side!
---   • Public Verify page calls `public.verify_certificate_by_id(p_cert_id)` —
---     returns minimal non-PII fields by EXACT cert_id only (no enumeration!).
+--   • `ENABLE ROW LEVEL SECURITY` + `FORCE ROW LEVEL SECURITY` on EVERY public user table.
+--   • Simple, fast initPlan-cached policies: `user_id = (select auth.uid())` / `id = (select auth.uid())`.
+--   • Explicit B-tree indexes on every policy column (`user_id`, `id`) and `cert_id` lookup columns.
+--   • Explicit role clauses (`TO authenticated` / `TO anon`), never deprecated `auth.role()`.
+--   • Least-privilege grants: zero `TRUNCATE`, `REFERENCES`, or `TRIGGER` for `anon`/`authenticated`.
+--   • ZERO direct client INSERT/UPDATE/DELETE into `certificates` — minting goes ONLY through
+--     the `SECURITY DEFINER` RPC `public.issue_master_certificate(...)`, which checks `auth.uid()`
+--     and verifies all 30/30 steps completed server-side.
+--   • Public Verify page calls `public.verify_certificate_by_id(p_cert_id)` — returns minimal
+--     non-PII fields by EXACT cert_id only (zero emails, zero user_ids, zero table listing).
 -- =============================================================================
 
 -- 1. PROFILES (private per-user display name; never used for authorization)
@@ -27,28 +30,31 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 
+create index if not exists idx_profiles_id on public.profiles using btree (id);
+
 alter table public.profiles enable row level security;
-revoke all on public.profiles from anon;
+alter table public.profiles force row level security;
+revoke all on public.profiles from public, anon, authenticated;
 grant select, insert, update on public.profiles to authenticated;
 
 drop policy if exists "profiles_select_own" on public.profiles;
 create policy "profiles_select_own"
   on public.profiles for select
   to authenticated
-  using ((select auth.uid()) = id);
+  using (id = (select auth.uid()));
 
 drop policy if exists "profiles_insert_own" on public.profiles;
 create policy "profiles_insert_own"
   on public.profiles for insert
   to authenticated
-  with check ((select auth.uid()) = id);
+  with check (id = (select auth.uid()));
 
 drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own"
   on public.profiles for update
   to authenticated
-  using ((select auth.uid()) = id)
-  with check ((select auth.uid()) = id);
+  using (id = (select auth.uid()))
+  with check (id = (select auth.uid()));
 
 -- 2. STEP PROGRESS (private per-user sequential progress, Steps 1–30)
 create table if not exists public.step_progress (
@@ -66,36 +72,37 @@ create table if not exists public.step_progress (
   unique (user_id, step_number)
 );
 
-create index if not exists idx_step_progress_user on public.step_progress (user_id);
+create index if not exists idx_step_progress_user on public.step_progress using btree (user_id);
 
 alter table public.step_progress enable row level security;
-revoke all on public.step_progress from anon;
+alter table public.step_progress force row level security;
+revoke all on public.step_progress from public, anon, authenticated;
 grant select, insert, update, delete on public.step_progress to authenticated;
 
 drop policy if exists "step_progress_select_own" on public.step_progress;
 create policy "step_progress_select_own"
   on public.step_progress for select
   to authenticated
-  using ((select auth.uid()) = user_id);
+  using (user_id = (select auth.uid()));
 
 drop policy if exists "step_progress_insert_own" on public.step_progress;
 create policy "step_progress_insert_own"
   on public.step_progress for insert
   to authenticated
-  with check ((select auth.uid()) = user_id);
+  with check (user_id = (select auth.uid()));
 
 drop policy if exists "step_progress_update_own" on public.step_progress;
 create policy "step_progress_update_own"
   on public.step_progress for update
   to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
 
 drop policy if exists "step_progress_delete_own" on public.step_progress;
 create policy "step_progress_delete_own"
   on public.step_progress for delete
   to authenticated
-  using ((select auth.uid()) = user_id);
+  using (user_id = (select auth.uid()));
 
 -- 3. CERTIFICATES (private vault; mint ONLY via SECURITY DEFINER RPC below)
 create table if not exists public.certificates (
@@ -109,20 +116,45 @@ create table if not exists public.certificates (
   revoked boolean not null default false
 );
 
--- Note: unique (user_id) already creates an index, so no duplicate idx_certificates_user needed.
-drop index if exists public.idx_certificates_user;
+-- Explicit B-tree indexes on RLS policy column (`user_id`) and exact lookup column (`cert_id`)
+create index if not exists idx_certificates_user_id on public.certificates using btree (user_id);
+create index if not exists idx_certificates_cert_id on public.certificates using btree (cert_id);
 
 alter table public.certificates enable row level security;
-revoke all on public.certificates from anon, authenticated;
+alter table public.certificates force row level security;
+revoke all on public.certificates from public, anon, authenticated;
 grant select on public.certificates to authenticated;
 
 drop policy if exists "certificates_select_own" on public.certificates;
 create policy "certificates_select_own"
   on public.certificates for select
   to authenticated
-  using ((select auth.uid()) = user_id);
+  using (user_id = (select auth.uid()));
 
--- 4. SERVER-VALIDATED CERTIFICATE ISSUANCE (SECURITY DEFINER)
+-- 4. LOCK DOWN LEGACY TABLES (if present on upgraded databases)
+do $$
+begin
+  if to_regclass('public.master_certificates') is not null then
+    execute 'create index if not exists idx_master_certificates_user on public.master_certificates using btree (user_id)';
+    execute 'alter table public.master_certificates enable row level security';
+    execute 'alter table public.master_certificates force row level security';
+    execute 'revoke all on public.master_certificates from public, anon, authenticated';
+    execute 'grant select on public.master_certificates to authenticated';
+    execute 'drop policy if exists "master_certificates_insert_own" on public.master_certificates';
+    execute 'drop policy if exists "master_certificates_select_own" on public.master_certificates';
+    execute 'create policy "master_certificates_select_own" on public.master_certificates for select to authenticated using (user_id = (select auth.uid()))';
+  end if;
+
+  if to_regclass('public.certificate_verifications') is not null then
+    execute 'create index if not exists idx_certificate_verifications_cert_id on public.certificate_verifications using btree (cert_id)';
+    execute 'alter table public.certificate_verifications enable row level security';
+    execute 'alter table public.certificate_verifications force row level security';
+    execute 'revoke all on public.certificate_verifications from public, anon, authenticated';
+    execute 'drop policy if exists "certificate_verifications_public_read" on public.certificate_verifications';
+  end if;
+end $$;
+
+-- 5. SERVER-VALIDATED CERTIFICATE ISSUANCE (SECURITY DEFINER)
 create or replace function public.issue_master_certificate(
   p_holder_name text,
   p_cert_id text,
@@ -163,7 +195,6 @@ begin
     raise exception 'Invalid SHA-256 digest format.';
   end if;
 
-  -- Server-side verification: ALL 30 steps must pass all 3 gates!
   select
     count(*)::integer,
     round(avg(sp.best_quiz_score * 0.65 + sp.challenge_score * 0.35))::smallint
@@ -200,7 +231,7 @@ $$;
 revoke all on function public.issue_master_certificate(text, text, text) from public, anon;
 grant execute on function public.issue_master_certificate(text, text, text) to authenticated;
 
--- 5. PUBLIC NON-PII VERIFICATION RPC (EXACT cert_id lookup ONLY — blocks listing users/emails!)
+-- 6. PUBLIC NON-PII VERIFICATION RPC (EXACT cert_id lookup ONLY — blocks listing users/emails!)
 create or replace function public.verify_certificate_by_id(p_cert_id text)
 returns table (
   cert_id text,
@@ -225,7 +256,7 @@ $$;
 revoke all on function public.verify_certificate_by_id(text) from public;
 grant execute on function public.verify_certificate_by_id(text) to anon, authenticated;
 
--- 6. UPDATED_AT TRIGGER (security invoker, empty search_path)
+-- 7. UPDATED_AT TRIGGER (security invoker, empty search_path)
 create or replace function public.touch_updated_at()
 returns trigger
 language plpgsql
@@ -248,5 +279,10 @@ create trigger trg_step_progress_touch
   before update on public.step_progress
   for each row execute function public.touch_updated_at();
 
--- 7. HARDEN LEGACY / HELPER FUNCTIONS (applied to live project)
-revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
+-- 8. HARDEN HELPER EVENT TRIGGER FUNCTION
+do $$
+begin
+  if to_regprocedure('public.rls_auto_enable()') is not null then
+    execute 'revoke execute on function public.rls_auto_enable() from public, anon, authenticated';
+  end if;
+end $$;

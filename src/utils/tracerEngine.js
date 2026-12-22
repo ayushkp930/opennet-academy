@@ -14,11 +14,198 @@ function sameSubnet(ipA, ipB, maskStr) {
 }
 
 /**
+ * Evaluates live BGP Route Flap health, dampening (RFD), Local Preference,
+ * AS-Path Prepending, and peer availability across a multi-AS topology.
+ */
+export function evaluateBgpFlapState(topology, flapInjected = true) {
+  const nodes = topology?.nodes || [];
+  const links = topology?.links || [];
+  const flapLink = links.find((l) => l.bgpFlap);
+  const edge = nodes.find((n) => n.bgp?.asn === 65000 || n.bgp?.role === 'edge');
+  const ispA = nodes.find((n) => n.bgp?.asn === 65001 || n.id === 'ispa');
+  const ispB = nodes.find((n) => n.bgp?.asn === 65002 || n.id === 'ispb');
+
+  if (!flapLink || !edge) {
+    return {
+      hasBgp: false,
+      isFlapping: false,
+      status: 'healthy',
+      churnPerMin: 0,
+      cpuPct: 14,
+      bestPath: 'DEFAULT',
+      activeLinkId: null,
+      preferredPeerId: null,
+      flapLinkId: null,
+      asPathA: '',
+      asPathB: '',
+      fixReason: '',
+      recovered: true,
+    };
+  }
+
+  const bgp = edge.bgp || {};
+  const rfdEnabled = Boolean(bgp.rfdEnabled);
+  const penalty = Number(bgp.rfdPenalty) || 1000;
+  const threshold = Number(bgp.rfdSuppressThreshold) || 2000;
+  const localPrefA = Number(bgp.localPrefA ?? 120);
+  const localPrefB = Number(bgp.localPrefB ?? 100);
+  const prependA = Math.max(0, Number(bgp.asPathPrependA) || 0);
+
+  const linkA = flapLink;
+  const linkB = links.find(
+    (l) => ispB && ((l.a === edge.id && l.b === ispB.id) || (l.b === edge.id && l.a === ispB.id)),
+  );
+  const linkAUp = linkA.status === 'up';
+  const linkBUp = Boolean(linkB && linkB.status === 'up');
+
+  const asPathA = `65000 ${Array(prependA + 1).fill('65001').join(' ')} 65100`;
+  const asPathB = '65000 65002 65100';
+
+  if (!linkAUp && !linkBUp) {
+    return {
+      hasBgp: true,
+      isFlapping: false,
+      status: 'outage',
+      churnPerMin: 0,
+      cpuPct: 22,
+      bestPath: 'NONE',
+      activeLinkId: null,
+      preferredPeerId: null,
+      flapLinkId: linkA.id,
+      asPathA,
+      asPathB,
+      fixReason: 'Both ISP-A (AS65001) and ISP-B (AS65002) uplinks are DOWN — restore ISP-B!',
+      recovered: false,
+    };
+  }
+
+  // RFD suppresses flapping peer after 2 consecutive flaps when 2 * penalty >= suppress threshold
+  const rfdSuppressesA = rfdEnabled && penalty * 2 >= threshold;
+  const localPrefPrefersB = localPrefB > localPrefA;
+  const asPathPrefersB = localPrefB === localPrefA && prependA >= 2;
+  const drainedA = !linkAUp && linkBUp;
+
+  if (!flapInjected) {
+    const preferB = linkBUp && (!linkAUp || localPrefPrefersB || asPathPrefersB);
+    return {
+      hasBgp: true,
+      isFlapping: false,
+      status: 'healthy',
+      churnPerMin: 0,
+      cpuPct: 14,
+      bestPath: preferB ? 'AS65002' : 'AS65001',
+      activeLinkId: preferB ? linkB?.id : linkA.id,
+      preferredPeerId: preferB ? ispB?.id : ispA?.id,
+      flapLinkId: linkA.id,
+      asPathA,
+      asPathB,
+      fixReason: 'Healthy baseline — zero BGP withdrawals.',
+      recovered: true,
+    };
+  }
+
+  // Flapping IS injected on ISP-A: evaluate mitigations
+  if (drainedA) {
+    return {
+      hasBgp: true,
+      isFlapping: false,
+      status: 'drained',
+      churnPerMin: 0,
+      cpuPct: 16,
+      bestPath: 'AS65002',
+      activeLinkId: linkB.id,
+      preferredPeerId: ispB.id,
+      flapLinkId: linkA.id,
+      asPathA,
+      asPathB,
+      fixReason: 'Flapping peer ISP-A (AS65001) shut down cleanly; traffic locked on ISP-B (AS65002).',
+      recovered: true,
+    };
+  }
+
+  if (rfdSuppressesA && linkBUp) {
+    return {
+      hasBgp: true,
+      isFlapping: false,
+      status: 'dampened',
+      churnPerMin: 0,
+      cpuPct: 18,
+      bestPath: 'AS65002',
+      activeLinkId: linkB.id,
+      preferredPeerId: ispB.id,
+      flapLinkId: linkA.id,
+      asPathA,
+      asPathB,
+      fixReason: `RFD suppressed AS65001 (penalty ${penalty * 2} ≥ suppress ${threshold}); traffic locked on AS65002.`,
+      recovered: true,
+    };
+  }
+
+  if (localPrefPrefersB && linkBUp) {
+    return {
+      hasBgp: true,
+      isFlapping: false,
+      status: 'shifted',
+      churnPerMin: 0,
+      cpuPct: 17,
+      bestPath: 'AS65002',
+      activeLinkId: linkB.id,
+      preferredPeerId: ispB.id,
+      flapLinkId: linkA.id,
+      asPathA,
+      asPathB,
+      fixReason: `Local-Pref shifted best path to ISP-B (LP ${localPrefB} > ISP-A LP ${localPrefA}).`,
+      recovered: true,
+    };
+  }
+
+  if (asPathPrefersB && linkBUp) {
+    return {
+      hasBgp: true,
+      isFlapping: false,
+      status: 'shifted',
+      churnPerMin: 0,
+      cpuPct: 19,
+      bestPath: 'AS65002',
+      activeLinkId: linkB.id,
+      preferredPeerId: ispB.id,
+      flapLinkId: linkA.id,
+      asPathA,
+      asPathB,
+      fixReason: `AS-Path Prepend (×${prependA} on AS65001) shifted best path to shorter AS65002.`,
+      recovered: true,
+    };
+  }
+
+  // Still flapping unmitigated!
+  return {
+    hasBgp: true,
+    isFlapping: true,
+    status: 'flapping',
+    churnPerMin: Number(linkA.flapRatePerMin) || 18,
+    cpuPct: 86,
+    bestPath: 'OSCILLATING',
+    activeLinkId: linkA.id,
+    preferredPeerId: ispA?.id || null,
+    flapLinkId: linkA.id,
+    asPathA,
+    asPathB,
+    fixReason: rfdEnabled
+      ? `RFD enabled but threshold too high (2×${penalty} < ${threshold}). Lower suppress threshold or shift via Local-Pref / Prepend / Drain ISP-A.`
+      : 'Unmitigated BGP Route Flap on ISP-A (AS65001) — enable RFD, shift Local-Pref to ISP-B, prepend AS65001, or drain ISP-A.',
+    recovered: false,
+  };
+}
+
+/**
  * Deterministic BFS + Policy-Aware Packet Tracer Engine.
  * Evaluates learner-edited IPv4s, Gateways, VLANs, Link Up/Down, MTU, Loss %,
- * Firewall ACLs (top-down first-match), and DNS A-Records hop-by-hop.
+ * Firewall ACLs (top-down first-match), DNS A-Records, and BGP Route Flap state hop-by-hop.
  */
-export function tracePacket(topology, { srcId, dstId, protocol = 'ICMP', payloadSize = 1400, hostname = 'app.opennet.lab' }) {
+export function tracePacket(
+  topology,
+  { srcId, dstId, protocol = 'ICMP', payloadSize = 1400, hostname = 'app.opennet.lab', flapInjected = false, forceReconvergeDrop = false },
+) {
   const nodes = topology?.nodes || [];
   const links = topology?.links || [];
   const nodeById = Object.fromEntries(nodes.map((n) => [n.id, n]));
@@ -44,8 +231,10 @@ export function tracePacket(topology, { srcId, dstId, protocol = 'ICMP', payload
     };
   }
 
-  // BFS ignoring down links first to find a topological path (or detect link-down shortest path)
-  const findPath = (allowDown) => {
+  const bgpState = evaluateBgpFlapState(topology, flapInjected);
+
+  // BFS ignoring down links (and skipping flapping ISP-A link when BGP best-path locked onto ISP-B)
+  const findPath = (allowDown, avoidLinkId = null) => {
     const q = [[src.id]];
     const seen = new Set([src.id]);
     while (q.length > 0) {
@@ -54,6 +243,7 @@ export function tracePacket(topology, { srcId, dstId, protocol = 'ICMP', payload
       if (cur === dst.id) return p;
       for (const l of links) {
         if (!allowDown && l.status === 'down') continue;
+        if (avoidLinkId && l.id === avoidLinkId) continue;
         const next = l.a === cur ? l.b : l.b === cur ? l.a : null;
         if (next && !seen.has(next)) {
           seen.add(next);
@@ -64,9 +254,14 @@ export function tracePacket(topology, { srcId, dstId, protocol = 'ICMP', payload
     return null;
   };
 
-  let path = findPath(false);
+  let avoidLinkId = null;
+  if (bgpState.hasBgp && bgpState.bestPath === 'AS65002' && bgpState.flapLinkId) {
+    avoidLinkId = bgpState.flapLinkId;
+  }
+
+  let path = findPath(false, avoidLinkId) || findPath(false, null);
   if (!path) {
-    const fallback = findPath(true);
+    const fallback = findPath(true, null);
     if (!fallback) {
       return {
         ok: false,
@@ -124,6 +319,21 @@ export function tracePacket(topology, { srcId, dstId, protocol = 'ICMP', payload
       logs.push({ tone: 'error', msg: `DROP [${cur.name} → ${next.name}]: Link status is DOWN (carrier lost).` });
       hops.push({ nodeId: next.id, label: next.name, status: 'drop', detail: 'Link DOWN' });
       return { ok: false, path: path.slice(0, i + 2), hops, totalLatencyMs, reason: `Link DOWN (${cur.name} ↔ ${next.name})`, logs };
+    }
+
+    if (link.bgpFlap && bgpState.isFlapping && (forceReconvergeDrop || flapInjected)) {
+      logs.push({ tone: 'warn', msg: `BGP WITHDRAW [${cur.name} ↔ ${next.name}]: AS65001 prefix withdrawn (${bgpState.churnPerMin} flaps/min, CPU ${bgpState.cpuPct}%).` });
+      logs.push({ tone: 'error', msg: `DROP [${cur.name} → ${next.name}]: Reconvergence blackhole while best-path oscillates AS65001 ⇄ AS65002!` });
+      hops.push({ nodeId: next.id, label: next.name, status: 'drop', detail: 'BGP flap drop' });
+      return {
+        ok: false,
+        path: path.slice(0, i + 2),
+        hops,
+        totalLatencyMs: totalLatencyMs + 190,
+        reason: 'BGP Route Flap reconvergence drop',
+        logs,
+        bgpState,
+      };
     }
 
     totalLatencyMs += Number(link.latencyMs) || 1;
@@ -198,6 +408,12 @@ export function tracePacket(topology, { srcId, dstId, protocol = 'ICMP', payload
       : protocol === 'TCP'
         ? `TCP 3-WAY ✓ SYN → SYN-ACK → ACK established with ${dst.name}:443 (${totalLatencyMs}ms).`
         : `HTTP/TLS 200 OK ✓ Delivered cleanly to ${dst.name}:443 (${totalLatencyMs}ms).`;
+  if (bgpState.hasBgp && bgpState.recovered) {
+    logs.push({
+      tone: 'ok',
+      msg: `BGP BEST-PATH [${bgpState.bestPath}]: ${bgpState.bestPath === 'AS65002' ? bgpState.asPathB : bgpState.asPathA} · 0 flaps/min · CPU ${bgpState.cpuPct}%`,
+    });
+  }
   logs.push({ tone: 'ok', msg: endMsg });
-  return { ok: true, path, hops, totalLatencyMs, reason: `Delivered (${totalLatencyMs}ms)`, logs };
+  return { ok: true, path, hops, totalLatencyMs, reason: `Delivered (${totalLatencyMs}ms)`, logs, bgpState };
 }
